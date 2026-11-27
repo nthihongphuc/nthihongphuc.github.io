@@ -1,8 +1,8 @@
 ---
 title: "PostgreSQL 16 HA, PgBouncer Pooling, pgBackRest PITR & SRE Observability"
 repoName: "pg-ha-pitr-observability-lab"
-tagline: "Production-patterned PostgreSQL 16 streaming replication, connection pooling, verified PITR disaster recovery, and full Prometheus/Grafana observability."
-summary: "Self-contained 8-service DBRE lab verifying streaming replication, PgBouncer burst pooling past max_connections, pgBackRest microsecond PITR (6.82s RTO / 0 RPO), and controlled failover (1.47s RTO, Timeline 1->2)."
+tagline: "Production-patterned PostgreSQL 16 streaming replication, connection pooling, verified PITR disaster recovery, least-privilege pg_rewind rejoin, and full Prometheus/Grafana observability."
+summary: "Self-contained 8-service DBRE lab verifying streaming replication, PgBouncer burst pooling past max_connections, pgBackRest PITR (6.82s RTO / 0 RPO), controlled failover (1.47s RTO, TL 1->2), and block-level pg_rewind rejoin (3.11s rewind / 6.45s RTO)."
 order: 1
 featured: true
 status: "Verified Live"
@@ -14,6 +14,7 @@ stack:
   - "PostgreSQL 16"
   - "PgBouncer 1.23"
   - "pgBackRest 2.60"
+  - "pg_rewind"
   - "Prometheus"
   - "Alertmanager"
   - "Grafana 11.2"
@@ -22,21 +23,21 @@ githubUrl: "https://github.com/nthihongphuc/pg-ha-pitr-observability-lab"
 ciBadgeUrl: "https://github.com/nthihongphuc/pg-ha-pitr-observability-lab/actions/workflows/ci.yml/badge.svg"
 ciWorkflowUrl: "https://github.com/nthihongphuc/pg-ha-pitr-observability-lab/actions/workflows/ci.yml"
 primaryMetric:
-  value: "6.82s PITR RTO · 0 RPO"
-  label: "19/19 rows & 360,956 cents checksum restored; 1.47s failover RTO (TL 1->2)"
+  value: "6.82s PITR · 6.45s pg_rewind"
+  label: "0 RPO PITR · 1.47s failover (TL 1->2) · 3.11s block-level rewind (69 MB)"
 verifiedMetrics:
   - label: "PITR Disaster Recovery RTO"
-    value: "6.82s"
-    context: "186.8 MB full + incremental restore + WAL replay to UTC target, 0 RPO"
+    value: "6.82s (0 RPO)"
+    context: "186.8 MB full + incremental restore + WAL replay to UTC target, 19/19 rows & 360,956 cents exact"
+  - label: "pg_rewind Old-Primary Rejoin"
+    value: "6.45s RTO (3.11s rewind)"
+    context: "wal_log_hints=on + least-privilege 4-function replicator grants; 69 MB delta, 0 diverged TL1 rows, lag_bytes=0"
   - label: "Controlled Failover RTO"
-    value: "1.47s"
-    context: "pg_ctl promote on pg-standby, Timeline 1 -> 2, 2/2 write probes verified"
-  - label: "PgBouncer Burst Throughput"
-    value: "1,666.48 TPS"
-    context: "120 clients (> max_connections=100) multiplexed onto 20 backends, 0 failures"
-  - label: "Live Grafana Dashboard"
-    value: "10 / 10 Panels"
-    context: "Verified returning live PromQL series via /api/ds/query + 7 alert rules"
+    value: "1.47s (TL 1 -> 2)"
+    context: "pg_ctl promote on pg-standby, 2/2 write probes verified, PostgreSQLDown alert routed"
+  - label: "PgBouncer Burst & Observability"
+    value: "1,666.48 TPS · 10/10 Panels"
+    context: "120 clients (> max_connections=100) onto 20 backends, 0 failures + live PromQL Grafana dashboard"
 quickstart:
   - "cp .env.example .env"
   - "docker compose -p pgha up -d --build"
@@ -44,6 +45,7 @@ quickstart:
   - "bash scripts/benchmark_pgbouncer.sh"
   - "bash scripts/drill_pitr_pgbackrest.sh"
   - "bash scripts/drill_failover.sh"
+  - "bash scripts/drill_pg_rewind.sh"
 ---
 
 ## Problem Statement
@@ -52,9 +54,9 @@ High-availability PostgreSQL topologies frequently look healthy on paper while s
 
 1. **Unverified backups:** `archive_command` exits non-zero or backup stanzas drift unnoticed until an accidental `DROP TABLE` requires Point-in-Time Recovery (PITR).
 2. **Connection storms:** Application autoscaling spikes past `max_connections`, triggering `FATAL: sorry, too many clients already` and context-switching collapse.
-3. **Blind failovers:** Promotion scripts succeed locally while monitoring exporters break on multi-user `pg_stat_statements` cardinality or peer authentication loops.
+3. **Blind failovers & broken failback:** Promotion succeeds locally while monitoring exporters fail on multi-user `pg_stat_statements` cardinality—or the former primary cannot rejoin Timeline 2 via `pg_rewind` because `wal_log_hints` and least-privilege rewind grants were never provisioned ahead of time.
 
-`pg-ha-pitr-observability-lab` solves these failure modes with an isolated, reproducible 8-container Docker Compose stack where every drill—streaming replication, PgBouncer burst pooling, pgBackRest PITR, and standby promotion—is automated and verified live.
+`pg-ha-pitr-observability-lab` solves these failure modes with an isolated, reproducible 8-container Docker Compose stack where every drill—streaming replication, PgBouncer burst pooling, pgBackRest PITR, standby promotion, and post-failover `pg_rewind` rejoin—is automated and verified live.
 
 ## Architecture
 
@@ -65,7 +67,7 @@ App / pgbench Clients
 PgBouncer 1.23 (transaction pool: 200 clients -> 20 backends)
    │  (:5432)
    ▼
-pg-primary (PostgreSQL 16 + pgBackRest) ──► WAL Stream (standby_slot) ──► pg-standby (Hot Standby)
+pg-primary (PG 16, wal_log_hints=on) ◄──► WAL Stream / pg_rewind ◄──► pg-standby (Hot Standby / TL 2 Primary)
    │                                                                           │
    │ archive-push (Full + Incr + WAL)                                          │ pg_monitor + queries.yaml
    ▼                                                                           ▼
@@ -79,13 +81,14 @@ postgres-exporter-primary ──────────────────
                                                                    (routing/inhibit) (10/10 panels)
 ```
 
-- **Least-privilege authentication:** Strict `scram-sha-256` across `pg_hba.conf` (zero `trust` rules) with separated roles: `replicator`, `monitor_user` (`pg_monitor` only), and `app_user` scoped strictly to `retail_demo`.
+- **Least-privilege authentication & rewind grants:** Strict `scram-sha-256` across `pg_hba.conf` (zero `trust` rules) with separated roles: `replicator` (granted only `REPLICATION` + PostgreSQL's minimal 4 catalog functions required by `pg_rewind`, never `SUPERUSER`), `monitor_user` (`pg_monitor` only), and `app_user` scoped strictly to `retail_demo`.
 - **Isolated recovery verification:** The PITR drill restores into a dedicated port-5439 recovery instance with a `trap cleanup_recovery EXIT` handler so test drills never overwrite the active primary data directory.
 
 ## Technical Trade-offs & Hardening Lessons
 
 Real defects surfaced and fixed during live verification:
 
+- **Non-superuser `pg_rewind` readiness (`wal_log_hints = on`):** `pg_rewind` refuses to run on a diverged former primary unless hint-bit full-page writes are enabled (`wal_log_hints = on` or `--data-checksums`). Enabling `wal_log_hints = on` plus least-privilege 4-function catalog grants on `replicator` enables clean, non-superuser block-level rewinds (`69 MB` delta in `3.11s`) instead of a full `pg_basebackup` rebuild.
 - **Duplicate-label Prometheus HTTP 500 scrapes:** In multi-user workloads, querying `pg_stat_statements` without aggregating `GROUP BY queryid` yields duplicate `(queryid)` label sets across `userid`/`dbid`, causing `postgres_exporter` to return HTTP 500. Aggregating by `queryid` eliminated scrape failures permanently.
 - **PgBouncer read-only observability:** Rather than granting `ADMIN_USERS` to monitoring checks, `STATS_USERS` was configured so `SHOW POOLS` operates strictly read-only.
 - **Standby bootstrap idempotency:** Automated `pg_basebackup` on `pg-standby` waits for `pg-primary` health and binds cleanly to physical replication slot `standby_slot`, ensuring WAL required by the standby is never recycled prematurely.
@@ -102,6 +105,7 @@ All metrics below were measured live on PostgreSQL `16.14`, pgBackRest `2.60.1`,
 | **PgBouncer Over-Subscription** | **120 clients** (`> max_connections=100`) | **1,666.48 TPS** (72.008 ms avg) | Capped at 20 backends, **0 failed txns** |
 | **pgBackRest PITR Drill** | Full (`186.8 MB -> 14.4 MB`) + Incr + WAL-only canary + `DROP TABLE` | **6.82s RTO** / **0 RPO** | **19/19 rows**, `360,956` cents checksum exact match |
 | **Standby Promotion Failover** | Stop `pg-primary`, `pg_ctl promote` on `pg-standby` | **1.47s RTO** | Timeline **`1 -> 2`**, `PostgreSQLDown` fired to Alertmanager |
+| **Post-Failover `pg_rewind` Rejoin** | `wal_log_hints=on`, 4-function `replicator` grants, TL `1 -> 2` divergence | **3.11s rewind (`69 MB`) · 6.45s Rejoin RTO** | Diverged TL 1 row discarded (**`0`**), reverse streaming active (**`lag_bytes = 0`**) |
 | **Config & Dashboard Validation** | `promtool`, `amtool`, Grafana `/api/ds/query`, `pytest` | **7/7 alerts**, **10/10 panels** | 8/8 healthy services, 9/9 `pytest` PASS |
 
 ## Quickstart
@@ -111,11 +115,15 @@ cp .env.example .env
 docker compose -p pgha up -d --build
 docker compose -p pgha ps
 
-# Execute all 4 live DBRE drills
+# Execute live DBRE drills
 bash scripts/verify_replication.sh
 bash scripts/benchmark_pgbouncer.sh
 bash scripts/drill_pitr_pgbackrest.sh
 bash scripts/drill_failover.sh
+
+# Reset to Timeline 1 & run post-failover pg_rewind rejoin drill
+docker compose -p pgha down -v && docker compose -p pgha up -d
+bash scripts/drill_pg_rewind.sh
 
 # Clean isolated teardown
 docker compose -p pgha down -v

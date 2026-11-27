@@ -1,8 +1,8 @@
 ---
-title: "Zero-Downtime PostgreSQL DDL Linting: Locking Internals & CI Guardrails (ZD001–ZD006)"
-description: "Why lock queues—not just long DDL execution—cause PostgreSQL production outages, and how static linting enforces lock_timeout, CONCURRENTLY, NOT VALID, and safe SET NOT NULL gates."
+title: "Zero-Downtime PostgreSQL DDL Linting: Locking Internals & CI Guardrails (ZD001–ZD007)"
+description: "Why lock queues—not just long DDL execution—cause PostgreSQL production outages, and how static linting enforces lock_timeout, CONCURRENTLY, NOT VALID, safe SET NOT NULL gates, and ZD007 blocking-lock / volatile-default guards."
 pubDate: 2026-04-02
-readingTime: "7 min read"
+readingTime: "8 min read"
 tags:
   - "PostgreSQL"
   - "DataOps"
@@ -13,7 +13,7 @@ relatedRepo: "dataops-cdc-platform-blueprint"
 
 Most PostgreSQL migration incidents are **not** caused by a DDL statement that takes 10 minutes to execute. They are caused by a 2-millisecond `ALTER TABLE` waiting behind a 90-second analytical query—creating a **lock queue convoy** that blocks every `SELECT`, `INSERT`, and `UPDATE` in the application.
 
-To prevent lock outages before migrations reach production, [`dataops-cdc-platform-blueprint`](/projects/dataops-cdc-platform-blueprint) enforces six static zero-downtime rules (`ZD001`–`ZD006`) in CI—and you can test them interactively right now in [Interactive Labs](/labs#ddl-linter).
+To prevent lock outages before migrations reach production, [`dataops-cdc-platform-blueprint`](/projects/dataops-cdc-platform-blueprint) enforces seven static zero-downtime rules (`ZD001`–`ZD007`) in CI—and you can test them interactively right now in [Interactive Labs](/labs#ddl-linter).
 
 ## 1. Lock Queue Amplification (`ZD006`)
 
@@ -101,4 +101,18 @@ Our linter tracks constraint names across statements inside a migration script a
 
 `DROP TABLE` and `DROP COLUMN` break active application pods during rolling deployments and disrupt logical replication consumers. Rule `ZD004` fails CI unless an explicit `-- lint-ignore: ZD004` approval annotation documents that application references have already been removed.
 
-Try pasting your own PostgreSQL DDL into the browser-native [PostgreSQL Zero-Downtime DDL Linter](/labs#ddl-linter) to inspect lock levels and remediation steps live.
+## 7. Explicit Blocking `LOCK TABLE` & Volatile `ADD COLUMN ... DEFAULT` Rewrites (`ZD007`)
+
+Even though PostgreSQL 11+ made `ADD COLUMN ... DEFAULT <constant>` an instant metadata-only operation (`pg_attribute.attmissingval` — verified live at **`14.6 ms`** in `dataops-cdc-platform-blueprint`), **volatile** defaults such as `random()`, `clock_timestamp()`, `gen_random_uuid()`, `uuid_generate_v4()`, `nextval(...)`, or `SERIAL` / `BIGSERIAL` still force a **full table rewrite under an `ACCESS EXCLUSIVE` lock**. Likewise, explicit `LOCK TABLE` statements in `ACCESS EXCLUSIVE`, `EXCLUSIVE`, `SHARE`, or `SHARE ROW EXCLUSIVE` mode (or bare `LOCK <table>`, which defaults to `ACCESS EXCLUSIVE`) immediately stall production traffic.
+
+Rule `ZD007` flags both while permitting safe constant/NULL/STABLE defaults and the two-step expand pattern:
+
+```sql
+SET lock_timeout = '3s';
+
+-- Safe two-step expand for volatile defaults (zero table rewrite)
+ALTER TABLE retail.orders ADD COLUMN tracking_id UUID;
+ALTER TABLE retail.orders ALTER COLUMN tracking_id SET DEFAULT gen_random_uuid();
+```
+
+Try pasting your own PostgreSQL DDL—or click the **ZD007: Blocking Locks & Volatile Defaults** preset—in the browser-native [PostgreSQL Zero-Downtime DDL Linter](/labs#ddl-linter) to inspect lock levels and remediation steps live.

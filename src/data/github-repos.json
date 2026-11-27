@@ -1,9 +1,50 @@
 {
   "owner": "nthihongphuc",
-  "synced_at": "2026-11-27T18:28:52.190Z",
+  "synced_at": "2026-11-27T18:43:51.450Z",
   "source": "github-api",
   "count": 6,
   "repos": [
+    {
+      "name": "dataops-cdc-platform-blueprint",
+      "description": "Zero-downtime Liquibase CI/CD, real-time CDC (PostgreSQL -> Debezium -> Redpanda -> ClickHouse), dbt-clickhouse, and YAML Data Contracts",
+      "html_url": "https://github.com/nthihongphuc/dataops-cdc-platform-blueprint",
+      "language": "Python",
+      "topics": [
+        "cdc",
+        "clickhouse",
+        "data-contracts",
+        "data-platform",
+        "dataops",
+        "dbt",
+        "debezium",
+        "docker",
+        "liquibase",
+        "postgresql"
+      ],
+      "stargazers_count": 0,
+      "forks_count": 0,
+      "pushed_at": "2026-11-27T18:35:07Z",
+      "default_branch": "main"
+    },
+    {
+      "name": "db-ops-automation-airflow",
+      "description": "Automated SQL Server and PostgreSQL health monitoring, memory diagnostics, and maintenance with Apache Airflow",
+      "html_url": "https://github.com/nthihongphuc/db-ops-automation-airflow",
+      "language": "Python",
+      "topics": [
+        "apache-airflow",
+        "database-monitoring",
+        "dba",
+        "performance-tuning",
+        "postgresql",
+        "python",
+        "sql-server"
+      ],
+      "stargazers_count": 0,
+      "forks_count": 0,
+      "pushed_at": "2026-11-27T18:34:25Z",
+      "default_branch": "main"
+    },
     {
       "name": "oracle-dba-security-tuning-lab",
       "description": "Containerized Oracle 23ai DBA lab covering RBAC/VPD/Unified Auditing, OLTP concurrency tuning, and RMAN DR",
@@ -81,47 +122,6 @@
       "stargazers_count": 0,
       "forks_count": 0,
       "pushed_at": "2026-11-27T18:20:39Z",
-      "default_branch": "main"
-    },
-    {
-      "name": "dataops-cdc-platform-blueprint",
-      "description": "Zero-downtime Liquibase CI/CD, real-time CDC (PostgreSQL -> Debezium -> Redpanda -> ClickHouse), dbt-clickhouse, and YAML Data Contracts",
-      "html_url": "https://github.com/nthihongphuc/dataops-cdc-platform-blueprint",
-      "language": "Python",
-      "topics": [
-        "cdc",
-        "clickhouse",
-        "data-contracts",
-        "data-platform",
-        "dataops",
-        "dbt",
-        "debezium",
-        "docker",
-        "liquibase",
-        "postgresql"
-      ],
-      "stargazers_count": 0,
-      "forks_count": 0,
-      "pushed_at": "2026-11-27T12:03:03Z",
-      "default_branch": "main"
-    },
-    {
-      "name": "db-ops-automation-airflow",
-      "description": "Automated SQL Server and PostgreSQL health monitoring, memory diagnostics, and maintenance with Apache Airflow",
-      "html_url": "https://github.com/nthihongphuc/db-ops-automation-airflow",
-      "language": "Python",
-      "topics": [
-        "apache-airflow",
-        "database-monitoring",
-        "dba",
-        "performance-tuning",
-        "postgresql",
-        "python",
-        "sql-server"
-      ],
-      "stargazers_count": 0,
-      "forks_count": 0,
-      "pushed_at": "2026-11-27T12:02:56Z",
       "default_branch": "main"
     }
   ]

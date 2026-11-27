@@ -5,52 +5,80 @@ import BenchmarkBar from '../components/BenchmarkBar.astro';
 const testMatrix = [
   {
     repo: 'pg-ha-pitr-observability-lab',
-    slug: 'pg-ha-pitr-observability-lab',
+    href: '/projects/pg-ha-pitr-observability-lab',
+    external: false,
     liveVerified: 'Docker Compose (8/8 healthy)',
     tests: '9 pytest + promtool + amtool',
-    keyResult: '6.82s PITR RTO / 0 RPO · 1.47s Failover (TL 1->2) · 1,666.48 TPS @ 120c',
+    keyResult:
+      '6.82s PITR (0 RPO) · 1.47s Failover (TL 1->2) · 3.11s pg_rewind (69 MB, 6.45s Rejoin RTO, lag=0) · 1,666.48 TPS @ 120c',
   },
   {
     repo: 'dataops-cdc-platform-blueprint',
-    slug: 'dataops-cdc-platform-blueprint',
+    href: '/projects/dataops-cdc-platform-blueprint',
+    external: false,
     liveVerified: 'Docker Compose (PG16 + Debezium + Redpanda + CH + dbt)',
-    tests: '35 pytest + 42 dbt build + 4 freshness',
-    keyResult: '443.8ms INSERT · 1,027.6ms UPDATE · 558.1ms DELETE · 0.0000 GMV drift',
+    tests: '40 pytest + 42 dbt build + 4 freshness',
+    keyResult:
+      '443.8ms warm INSERT · 14.6ms zero-restart ADD COLUMN (walsender PID 126->126) · 42/42 dbt (1.09s) · 0.0000 GMV drift',
   },
   {
     repo: 'mssql-to-pg-parity-kit',
-    slug: 'mssql-to-pg-parity-kit',
-    liveVerified: 'Live PostgreSQL 16 migration_audit',
-    tests: '63 pytest + 13 sqlglot AST queries',
-    keyResult: '5-layer parity (Naming, Structure, Exact-Decimal Data, Routines, Security)',
+    href: '/projects/mssql-to-pg-parity-kit',
+    external: false,
+    liveVerified: 'Docker PG 16 live capture + migration_audit',
+    tests: '84 pytest + 13 sqlglot AST queries',
+    keyResult:
+      '210.7ms live read-only capture (transaction_read_only=on blocking CREATE TABLE) · 5-layer offline parity engine',
   },
   {
     repo: 'mssql-wave-migration-kit',
-    slug: 'mssql-wave-migration-kit',
+    href: '/projects/mssql-wave-migration-kit',
+    external: false,
     liveVerified: 'Real PowerShell AST parser',
-    tests: '27 pytest + 6 generated .ps1 scripts',
-    keyResult: 'Tarjan SCC graph · 0 PowerShell AST errors · disabled-job verification',
+    tests: '54 pytest + 6 generated .ps1 scripts',
+    keyResult:
+      'Tarjan SCC graph · LPT parallel-stream estimator (--strict-sla) · # Cutover ETA headers · 0 PowerShell AST errors',
   },
   {
     repo: 'db-ops-automation-airflow',
-    slug: 'db-ops-automation-airflow',
-    liveVerified: 'Live PostgreSQL 16 catalogs',
-    tests: '35 pytest + DAG AST + sqlglot',
-    keyResult: 'SQL Server blocking/memory/WAIT_AT_LOW_PRIORITY + PG vacuum/invalid-index',
+    href: '/projects/db-ops-automation-airflow',
+    external: false,
+    liveVerified: 'Live PostgreSQL 16.14 bloat & invalid-index drill',
+    tests: '48 pytest + DAG AST + sqlglot',
+    keyResult:
+      'Standalone Triage CLI (pg-health, pg-vacuum-advisor, mssql-index-plan) · 34.62% dead tuples + invalid idx -> 0.00% / 0 actions',
   },
   {
     repo: 'oracle-dba-security-tuning-lab',
-    slug: 'oracle-dba-security-tuning-lab',
+    href: '/projects/oracle-dba-security-tuning-lab',
+    external: false,
     liveVerified: 'Oracle 23ai Free Compose + static audit',
-    tests: '40 pytest static hygiene',
-    keyResult: 'PDB DBMS_ASSERT · Static VPD cursor sharing · rolling audit purge · RMAN PITR',
+    tests: '53 pytest static & read-only hygiene',
+    keyResult:
+      'PDB DBMS_ASSERT · Static VPD · RMAN PITR · Pillar 4 CON_ID-aware read-only Day-2 Diagnostic & Wait-Event Kit',
+  },
+  {
+    repo: 'nthihongphuc',
+    href: 'https://github.com/nthihongphuc/nthihongphuc',
+    external: true,
+    liveVerified: 'Cross-repo strict pre-push security scan',
+    tests: '39 pytest leak-guard suite',
+    keyResult: '0 security/leak findings across all 8 repositories (0 private IPs, 0 secrets, 0 internal hostnames)',
+  },
+  {
+    repo: 'nthihongphuc.github.io',
+    href: 'https://github.com/nthihongphuc/nthihongphuc.github.io',
+    external: true,
+    liveVerified: 'Astro 5 static build + verify-dist.mjs',
+    tests: '20 Vitest + astro check + dist verifier',
+    keyResult: 'ZD001–ZD007 browser linter parity · 100% route/SEO/internal-link & public allowlist checks PASS',
   },
 ];
 ---
 
 <BaseLayout
   title="Verified Benchmarks & Reproducible Evidence"
-  description="Measured Docker Compose benchmarks across PostgreSQL 16 HA/PITR, PgBouncer transaction pooling, Debezium-ClickHouse real-time CDC, dbt-clickhouse, and automated test matrices."
+  description="Measured Docker Compose benchmarks across PostgreSQL 16 HA/PITR/pg_rewind, PgBouncer transaction pooling, Debezium-ClickHouse real-time CDC & zero-restart schema evolution, live PG16 tooling drills, and 327 pytest CI verification."
 >
   <section class="border-b py-12" style="border-color: var(--border-muted);">
     <div class="mx-auto max-w-6xl px-4 sm:px-6">
@@ -62,14 +90,16 @@ const testMatrix = [
       </h1>
       <p class="mt-3 max-w-3xl text-sm leading-relaxed sm:text-base" style="color: var(--fg-muted);">
         Every metric on this page was captured directly from live Docker Compose runs and automated
-        CI verification suites across the six public clean-room repositories. No extrapolated or
-        synthetic benchmark numbers are included.
+        CI verification suites across the public clean-room repositories (<strong>327 pytest</strong>
+        across 7 Python/SQL repos + <strong>20 Vitest</strong> on this portal, <strong>8/8 GitHub
+        Actions CI workflows</strong>, <strong>0 security/leak findings</strong>). No extrapolated
+        or synthetic benchmark numbers are included.
       </p>
     </div>
   </section>
 
   <div class="mx-auto max-w-6xl space-y-12 px-4 py-12 sm:px-6">
-    <!-- Benchmark 1: PgBouncer Pooling -->
+    <!-- Benchmark 1: PgBouncer Pooling, PITR, Failover & pg_rewind -->
     <section class="surface-card p-6 space-y-5">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -77,12 +107,13 @@ const testMatrix = [
             01 · pg-ha-pitr-observability-lab
           </span>
           <h2 class="mt-1 text-xl font-bold" style="color: var(--fg-default);">
-            PgBouncer Transaction Pooling Under Connection Burst (<code class="font-mono text-lg">pgbench</code>)
+            PostgreSQL 16 Pooling, PITR, Failover &amp; <code class="font-mono text-lg">pg_rewind</code> Rejoin
           </h2>
           <p class="mt-1 text-sm" style="color: var(--fg-muted);">
             TPC-B read-write workload (<code>scale=10</code>, 1,000,000 rows, <code>duration=10s</code>,{' '}
-            <code>-M simple</code>) on PostgreSQL 16.14 (<code>max_connections=100</code>) vs PgBouncer
-            1.23.1 (<code>DEFAULT_POOL_SIZE=20</code>, <code>MAX_CLIENT_CONN=200</code>).
+            <code>-M simple</code>) on PostgreSQL 16.14 (<code>max_connections=100</code>,{' '}
+            <code>wal_log_hints=on</code>) vs PgBouncer 1.23.1 (<code>DEFAULT_POOL_SIZE=20</code>,{' '}
+            <code>MAX_CLIENT_CONN=200</code>).
           </p>
         </div>
         <a
@@ -118,7 +149,7 @@ const testMatrix = [
         />
       </div>
 
-      <div class="grid gap-3 border-t pt-4 sm:grid-cols-2" style="border-color: var(--border-muted);">
+      <div class="grid gap-3 border-t pt-4 lg:grid-cols-3" style="border-color: var(--border-muted);">
         <div class="surface-canvas p-4">
           <p class="font-mono text-xs font-semibold uppercase" style="color: var(--fg-subtle);">
             pgBackRest PITR Disaster Drill
@@ -145,6 +176,20 @@ const testMatrix = [
             returned live data across <strong>10 / 10 panels</strong>.
           </p>
         </div>
+        <div class="surface-canvas p-4">
+          <p class="font-mono text-xs font-semibold uppercase" style="color: var(--fg-subtle);">
+            Post-Failover pg_rewind Rejoin Drill
+          </p>
+          <p class="mt-1 font-mono text-lg font-bold" style="color: var(--success-fg);">
+            6.45s Rejoin RTO · 3.11s Rewind
+          </p>
+          <p class="mt-1 text-xs leading-relaxed" style="color: var(--fg-muted);">
+            Block-level rewind copied <strong>69 MB</strong> after TL <code>1 → 2</code> divergence
+            using <code>wal_log_hints=on</code> and least-privilege 4-function <code>replicator</code>{' '}
+            grants; diverged TL 1 row discarded (<strong>0</strong>), reverse streaming active
+            (<code>lag_bytes = 0</code>).
+          </p>
+        </div>
       </div>
 
       <pre
@@ -155,10 +200,12 @@ docker compose -p pgha up -d --build
 bash scripts/benchmark_pgbouncer.sh
 bash scripts/drill_pitr_pgbackrest.sh
 bash scripts/drill_failover.sh
+docker compose -p pgha down -v &amp;&amp; docker compose -p pgha up -d
+bash scripts/drill_pg_rewind.sh
 docker compose -p pgha down -v</code></pre>
     </section>
 
-    <!-- Benchmark 2: Real-Time Logical CDC & dbt-clickhouse -->
+    <!-- Benchmark 2: Real-Time Logical CDC & Zero-Restart Schema Evolution -->
     <section class="surface-card p-6 space-y-5">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -166,11 +213,12 @@ docker compose -p pgha down -v</code></pre>
             02 · dataops-cdc-platform-blueprint
           </span>
           <h2 class="mt-1 text-xl font-bold" style="color: var(--fg-default);">
-            Real-Time Logical CDC End-to-End Latency &amp; dbt-clickhouse Reconciliation
+            Real-Time Logical CDC Latency, Zero-Restart Schema Evolution &amp; dbt-clickhouse
           </h2>
           <p class="mt-1 text-sm" style="color: var(--fg-muted);">
             LSN-fenced PostgreSQL 16 commit-to-ClickHouse 24.8 visibility through Debezium 2.7.3 +
-            Redpanda 24.2 (warm run) with ClickHouse <code>kafka_flush_interval_ms=500</code>.
+            Redpanda 24.2 (warm baseline &amp; live post-DDL schema evolution) with ClickHouse{' '}
+            <code>kafka_flush_interval_ms=500</code>.
           </p>
         </div>
         <a
@@ -184,22 +232,29 @@ docker compose -p pgha down -v</code></pre>
 
       <div class="space-y-4">
         <BenchmarkBar
-          label="Live CDC INSERT (order_id=9001, $199.95 PENDING)"
-          valueLabel="443.8 ms"
+          label="Zero-Restart Schema Evolution DDL (PG metadata-only ADD COLUMN)"
+          valueLabel="14.6 ms · walsender PID 126→126"
+          detail="Zero Debezium/PG restarts · 8/8 historical rows cleanly NULL · ZD001–ZD007 compliant"
+          percentage={8}
+          tone="success"
+        />
+        <BenchmarkBar
+          label="Live CDC Baseline INSERT (warm run) · Post-Evolution DELETE"
+          valueLabel="443.8 ms INSERT · 280.1 ms post-DDL DELETE"
           detail="LSN-fenced commit -> Debezium pgoutput -> Redpanda -> ClickHouse ReplacingMergeTree"
           percentage={43}
           tone="success"
         />
         <BenchmarkBar
-          label="Live CDC DELETE (order_id=9002, _op='d', _is_deleted=1)"
-          valueLabel="558.1 ms"
-          detail="Immediately excluded from stg_orders view without waiting for background merge"
+          label="Post-Evolution CDC UPDATE & Baseline DELETE"
+          valueLabel="541.2 ms post-DDL UPDATE · 558.1 ms baseline DELETE"
+          detail="Immediately projected through stg_orders row_number() dedup view with zero merge wait"
           percentage={54}
           tone="accent"
         />
         <BenchmarkBar
-          label="Live CDC UPDATE (order_id=9001 -> $249.95 PAID)"
-          valueLabel="1,027.6 ms"
+          label="Post-Evolution CDC INSERT & Baseline UPDATE"
+          valueLabel="892.0 ms post-DDL INSERT · 1,027.6 ms baseline UPDATE"
           detail="Same-ms double UPDATE ($80 -> $85 SHIPPED) deterministically resolved via LSN bit-shift"
           percentage={100}
           tone="accent"
@@ -209,8 +264,8 @@ docker compose -p pgha down -v</code></pre>
       <div class="grid gap-3 border-t pt-4 sm:grid-cols-3" style="border-color: var(--border-muted);">
         <div class="surface-canvas p-3.5">
           <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">dbt-clickhouse Build</p>
-          <p class="mt-1 font-mono text-base font-bold" style="color: var(--success-fg);">42 / 42 PASS (1.11s)</p>
-          <p class="mt-0.5 text-xs" style="color: var(--fg-muted);">0 WARN, 0 ERROR across staging, marts &amp; tests</p>
+          <p class="mt-1 font-mono text-base font-bold" style="color: var(--success-fg);">42 / 42 PASS (1.09s)</p>
+          <p class="mt-0.5 text-xs" style="color: var(--fg-muted);">Post-evolution build PASS (1.11s baseline) · 0 WARN / 0 ERROR</p>
         </div>
         <div class="surface-canvas p-3.5">
           <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">dbt Source Freshness</p>
@@ -231,17 +286,75 @@ docker compose -p pgha down -v</code></pre>
 docker compose -p dataops_cdc up -d
 docker compose -p dataops_cdc --profile tools build dbt
 python scripts/verify_e2e_realtime_cdc.py
+python scripts/drill_schema_evolution.py
 docker compose -p dataops_cdc --profile tools down -v --remove-orphans</code></pre>
+    </section>
+
+    <!-- Benchmark 3: Live PG 16 Tooling Drills (Parity Capturer + Ops Bloat/Invalid-Index Remediation) -->
+    <section class="surface-card p-6 space-y-5">
+      <div>
+        <span class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
+          03 · Live PostgreSQL 16 Migration &amp; Operations Tooling Drills
+        </span>
+        <h2 class="mt-1 text-xl font-bold" style="color: var(--fg-default);">
+          Read-Only Snapshot Capture &amp; Bloat / Invalid-Index Remediation
+        </h2>
+        <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+          Live Docker PostgreSQL 16 verification of Sprint 2 CLI tooling across{' '}
+          <a href="/projects/mssql-to-pg-parity-kit" class="hover:underline" style="color: var(--accent-fg);">
+            mssql-to-pg-parity-kit
+          </a>{' '}
+          and{' '}
+          <a href="/projects/db-ops-automation-airflow" class="hover:underline" style="color: var(--accent-fg);">
+            db-ops-automation-airflow
+          </a>.
+        </p>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2">
+        <div class="surface-canvas p-4 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <p class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
+              mssql-to-pg-parity-kit · Live Snapshot Capturer
+            </p>
+            <span class="font-mono text-xs font-bold" style="color: var(--success-fg);">210.7 ms</span>
+          </div>
+          <p class="text-xs leading-relaxed" style="color: var(--fg-muted);">
+            <code>cli capture --engine postgres --dsn-env PG_CAPTURE_DSN</code> extracted full
+            catalog metadata, constraints, indexes, grants, and exact numeric aggregates in{' '}
+            <strong>210.7 ms</strong> on Docker PostgreSQL 16 (<code>180.5 ms</code> with{' '}
+            <code>--skip-data-stats</code>), while server-enforced{' '}
+            <code>transaction_read_only = on</code> actively blocked mutating{' '}
+            <code>CREATE TABLE</code> attempts.
+          </p>
+        </div>
+
+        <div class="surface-canvas p-4 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <p class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
+              db-ops-automation-airflow · PG 16.14 Bloat Drill
+            </p>
+            <span class="font-mono text-xs font-bold" style="color: var(--success-fg);">34.62% → 0.00%</span>
+          </div>
+          <p class="text-xs leading-relaxed" style="color: var(--fg-muted);">
+            Induced <strong>34.62% dead tuples</strong> (<strong>11,250</strong> dead rows) plus a
+            genuine <code>indisvalid = false</code> invalid index on live PostgreSQL 16.14.
+            Standalone CLI <code>pg-vacuum-advisor --mode live</code> diagnosed both and emitted{' '}
+            <code>VACUUM (ANALYZE)</code> + <code>DROP INDEX CONCURRENTLY</code>, reducing bloat
+            to <strong>0.00%</strong> and pending actions to <strong>0</strong>.
+          </p>
+        </div>
+      </div>
     </section>
 
     <!-- Ecosystem Verification Matrix -->
     <section class="surface-card p-6 space-y-4">
       <div>
         <span class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
-          03 · Full Portfolio Verification Matrix
+          04 · Full Portfolio Verification Matrix (8 / 8 GitHub Actions CI)
         </span>
         <h2 class="mt-1 text-xl font-bold" style="color: var(--fg-default);">
-          Automated Test Suites &amp; Live Verification Summary (209 pytest)
+          Automated Test Suites &amp; Live Verification Summary (327 pytest + 20 Vitest · 0 Leak Findings)
         </h2>
       </div>
 
@@ -260,9 +373,21 @@ docker compose -p dataops_cdc --profile tools down -v --remove-orphans</code></p
               testMatrix.map((row) => (
                 <tr class="border-b" style="border-color: var(--border-muted);">
                   <td class="py-3 pr-4 font-mono font-semibold">
-                    <a href={`/projects/${row.slug}`} style="color: var(--accent-fg);" class="hover:underline">
-                      {row.repo}
-                    </a>
+                    {row.external ? (
+                      <a
+                        href={row.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style="color: var(--accent-fg);"
+                        class="hover:underline"
+                      >
+                        {row.repo} ↗
+                      </a>
+                    ) : (
+                      <a href={row.href} style="color: var(--accent-fg);" class="hover:underline">
+                        {row.repo}
+                      </a>
+                    )}
                   </td>
                   <td class="py-3 pr-4" style="color: var(--fg-muted);">{row.liveVerified}</td>
                   <td class="py-3 pr-4 font-mono" style="color: var(--fg-default);">{row.tests}</td>

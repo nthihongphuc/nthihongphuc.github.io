@@ -83,6 +83,12 @@ However, `pg_rewind` only works if PostgreSQL logged full page images for hint-b
 
 Without one of those enabled ahead of time, `pg_rewind` refuses to run when you need it most during an incident.
 
+In `pg-ha-pitr-observability-lab`, we enabled `wal_log_hints = on`, provisioned least-privilege 4-function `pg_rewind` grants on the non-superuser `replicator` role, and verified **`scripts/drill_pg_rewind.sh`** live after real Timeline `1 -> 2` divergence:
+
+- **Block-level `pg_rewind`:** **`3.11 seconds`** (`69 MB` copied from promoted `pg-standby`).
+- **End-to-end Rejoin RTO:** **`6.45 seconds`** (offline rewind -> boot as Hot Standby -> Timeline 2 reverse streaming).
+- **Data & Streaming Integrity:** Diverged Timeline 1 row cleanly discarded (**`0`**), reverse streaming active with **`lag_bytes = 0`**.
+
 ## 4. Connection Pooling & Exporter Guardrails Under Failure
 
 Two supporting reliability details matter equally in production:

@@ -11,7 +11,7 @@ const defaultCutover = CUTOVER_PRESETS[1];
 
 <BaseLayout
   title="Interactive Database Engineering Labs"
-  description="Three browser-native TypeScript DBA engineering tools: PostgreSQL Zero-Downtime DDL Linter (ZD001-ZD006), SQL Server to PostgreSQL Canonical-Token Matcher, and SQL Server Wave Cutover Downtime Estimator."
+  description="Three browser-native TypeScript DBA engineering tools: PostgreSQL Zero-Downtime DDL Linter (ZD001-ZD007), SQL Server to PostgreSQL Canonical-Token Matcher, and SQL Server Wave Cutover Downtime Estimator."
 >
   <section class="border-b py-12" style="border-color: var(--border-muted);">
     <div class="mx-auto max-w-6xl px-4 sm:px-6">
@@ -33,7 +33,7 @@ const defaultCutover = CUTOVER_PRESETS[1];
           class="rounded-md border px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors hover:border-[var(--accent-fg)]"
           style="border-color: var(--border-default); background-color: var(--bg-subtle); color: var(--fg-default);"
         >
-          01 · PostgreSQL DDL Linter (ZD001–ZD006)
+          01 · PostgreSQL DDL Linter (ZD001–ZD007)
         </a>
         <a
           href="#name-matcher"
@@ -62,11 +62,12 @@ const defaultCutover = CUTOVER_PRESETS[1];
             Tool 01 · PostgreSQL 16 Locking Guardrail
           </span>
           <h2 class="mt-1 text-2xl font-bold tracking-tight" style="color: var(--fg-default);">
-            Zero-Downtime DDL Linter (<code class="font-mono text-xl">ZD001–ZD006</code>)
+            Zero-Downtime DDL Linter (<code class="font-mono text-xl">ZD001–ZD007</code>)
           </h2>
           <p class="mt-1 text-sm" style="color: var(--fg-muted);">
             Detects missing <code>SET lock_timeout</code>, blocking indexes, full table rewrites,
-            unguarded constraints, unapproved drops, and scanning <code>SET NOT NULL</code> statements.
+            unguarded constraints, unapproved drops, scanning <code>SET NOT NULL</code>, explicit
+            blocking <code>LOCK TABLE</code>, and volatile <code>ADD COLUMN ... DEFAULT</code> rewrites.
           </p>
         </div>
         <a
@@ -423,7 +424,7 @@ const defaultCutover = CUTOVER_PRESETS[1];
         <div class="rounded-md border p-4 text-sm" style="border-color: color-mix(in srgb, var(--success-fg) 35%, transparent); background-color: var(--success-subtle); color: var(--fg-default);">
           <p class="font-semibold" style="color: var(--success-fg);">Zero-Downtime Check Passed</p>
           <p class="mt-1 text-xs" style="color: var(--fg-muted);">
-            All ${report.statementsChecked} statement(s) passed ZD001–ZD006 checks with bounded lock acquisition.
+            All ${report.statementsChecked} statement(s) passed ZD001–ZD007 checks with bounded lock acquisition.
           </p>
         </div>`;
       return;

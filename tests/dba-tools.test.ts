@@ -18,7 +18,7 @@ import {
   estimateWaveCutover,
 } from '../src/lib/dba-tools/cutoverEstimator';
 
-describe('PostgreSQL Zero-Downtime DDL Linter (ZD001-ZD006)', () => {
+describe('PostgreSQL Zero-Downtime DDL Linter (ZD001-ZD007)', () => {
   it('flags unsafe legacy migration preset with ZD006, ZD001, ZD002, ZD003, and ZD005', () => {
     const unsafe = DDL_PRESETS.find((p) => p.id === 'unsafe-legacy');
     expect(unsafe).toBeDefined();
@@ -99,6 +99,96 @@ describe('PostgreSQL Zero-Downtime DDL Linter (ZD001-ZD006)', () => {
     const report = lintPostgresDdl(sql);
     expect(report.passed).toBe(false);
     expect(report.findings.map((f) => f.ruleId)).toEqual(['ZD001', 'ZD003']);
+  });
+
+  it('flags ZD007 preset blocking LOCK TABLE and volatile defaults while passing safe constant and two-step defaults', () => {
+    const preset = DDL_PRESETS.find((p) => p.id === 'zd007-locks-volatile');
+    expect(preset).toBeDefined();
+
+    const report = lintPostgresDdl(preset!.sql);
+    expect(report.passed).toBe(false);
+    expect(report.hasActiveLockTimeout).toBe(true);
+    expect(report.findings.map((f) => f.ruleId)).toEqual(['ZD007', 'ZD007', 'ZD007']);
+  });
+
+  it('detects ZD007 explicit blocking LOCK TABLE modes while allowing non-blocking modes', () => {
+    const sql = `
+      SET lock_timeout = '3s';
+      LOCK TABLE public.orders IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE public.orders IN EXCLUSIVE MODE;
+      LOCK TABLE public.orders IN SHARE MODE;
+      LOCK TABLE public.orders IN SHARE ROW EXCLUSIVE MODE;
+      LOCK public.orders;
+      LOCK TABLE public.orders IN ACCESS SHARE MODE;
+      LOCK TABLE public.orders IN ROW EXCLUSIVE MODE;
+      LOCK TABLE public.orders IN SHARE UPDATE EXCLUSIVE MODE;
+    `;
+    const report = lintPostgresDdl(sql);
+    expect(report.passed).toBe(false);
+    expect(report.findings.map((f) => f.ruleId)).toEqual([
+      'ZD007',
+      'ZD007',
+      'ZD007',
+      'ZD007',
+      'ZD007',
+    ]);
+  });
+
+  it('detects ZD007 volatile ADD COLUMN defaults and SERIAL types including nested and multi-action ALTER TABLE', () => {
+    const sql = `
+      SET lock_timeout = '3s';
+      ALTER TABLE public.orders ADD COLUMN rand_score DOUBLE PRECISION DEFAULT random();
+      ALTER TABLE public.orders ADD COLUMN ingested_ts TIMESTAMPTZ DEFAULT clock_timestamp();
+      ALTER TABLE public.orders ADD COLUMN trace_id UUID DEFAULT gen_random_uuid();
+      ALTER TABLE public.orders ADD COLUMN legacy_uuid UUID DEFAULT uuid_generate_v4();
+      ALTER TABLE public.orders ADD COLUMN seq_num BIGINT DEFAULT nextval('public.orders_seq');
+      ALTER TABLE public.orders ADD COLUMN token_hash TEXT DEFAULT md5(random()::text);
+      ALTER TABLE public.orders ADD COLUMN legacy_seq SERIAL;
+      ALTER TABLE public.orders
+        ADD COLUMN safe_channel VARCHAR(32) DEFAULT 'web',
+        ADD COLUMN ext_uuid UUID DEFAULT public.uuid_generate_v4();
+    `;
+    const report = lintPostgresDdl(sql);
+    expect(report.passed).toBe(false);
+    expect(report.findings.map((f) => f.ruleId)).toEqual([
+      'ZD007',
+      'ZD007',
+      'ZD007',
+      'ZD007',
+      'ZD007',
+      'ZD007',
+      'ZD007',
+      'ZD007',
+    ]);
+  });
+
+  it('allows safe PG 11+ constant, NULL, string-literal, STABLE defaults and two-step SET DEFAULT under ZD007', () => {
+    const sql = `
+      SET lock_timeout = '3s';
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS sales_channel VARCHAR(32) DEFAULT 'web';
+      ALTER TABLE public.orders ADD COLUMN promo_code VARCHAR(32) DEFAULT NULL;
+      ALTER TABLE public.orders ADD COLUMN retry_count INTEGER DEFAULT 0;
+      ALTER TABLE public.orders ADD COLUMN literal_hint TEXT DEFAULT 'random()';
+      ALTER TABLE public.orders ADD COLUMN created_marker TIMESTAMPTZ DEFAULT NOW();
+      ALTER TABLE public.orders ADD COLUMN tracking_id UUID;
+      ALTER TABLE public.orders ALTER COLUMN tracking_id SET DEFAULT gen_random_uuid();
+    `;
+    const report = lintPostgresDdl(sql);
+    expect(report.passed).toBe(true);
+    expect(report.findings).toHaveLength(0);
+  });
+
+  it('allows ZD007 suppression via explicit -- lint-ignore: ZD007 directive', () => {
+    const sql = `
+      SET lock_timeout = '3s';
+      -- lint-ignore: ZD007
+      LOCK TABLE public.orders IN ACCESS EXCLUSIVE MODE;
+      -- lint-ignore: ZD007
+      ALTER TABLE public.orders ADD COLUMN trace_id UUID DEFAULT gen_random_uuid();
+    `;
+    const report = lintPostgresDdl(sql);
+    expect(report.passed).toBe(true);
+    expect(report.findings).toHaveLength(0);
   });
 });
 

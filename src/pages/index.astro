@@ -10,27 +10,28 @@ const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
 );
 
 const totalPytest = projects.reduce((sum, p) => sum + p.data.testCount, 0);
+const ecosystemPytest = totalPytest + 39; // 6 flagship labs (288) + nthihongphuc strict leak guard (39)
 
 const verifiedStrip = [
   {
-    metric: '6.82s RTO / 0 RPO',
-    label: 'PostgreSQL 16 pgBackRest PITR',
-    detail: '19/19 rows · 360,956 cents checksum exact',
+    metric: '6.82s PITR · 6.45s Rewind',
+    label: 'PostgreSQL 16 HA & DR',
+    detail: '0 RPO PITR · 1.47s failover · 3.11s pg_rewind (69 MB)',
   },
   {
-    metric: '1.47s Failover',
-    label: 'Hot Standby Promotion',
-    detail: 'Timeline 1 -> 2 · PgBouncer 1,666.48 TPS @ 120c',
-  },
-  {
-    metric: '443.8ms CDC',
+    metric: '443.8ms CDC · 14.6ms DDL',
     label: 'PG -> Debezium -> ClickHouse',
-    detail: '42/42 dbt build (1.11s) · 0.0000 GMV drift',
+    detail: 'Zero-restart evolution · 42/42 dbt (1.09s) · 0.0000 drift',
   },
   {
-    metric: `${totalPytest} pytest + 0 AST`,
-    label: 'Automated Verification Suite',
-    detail: '6 public labs · sqlglot & PowerShell AST guards',
+    metric: '210.7ms Capture · 0.00% Bloat',
+    label: 'Live PG 16 Tooling Drills',
+    detail: 'Read-only snapshot + 34.62%->0.00% bloat/invalid-index fix',
+  },
+  {
+    metric: `${ecosystemPytest} pytest · 8/8 CI`,
+    label: 'Verified Quality Ecosystem',
+    detail: `${totalPytest} across 6 labs + 39 leak guard + 20 Vitest · 0 findings`,
   },
 ];
 
@@ -38,9 +39,9 @@ const labPreviews = [
   {
     href: '/labs#ddl-linter',
     tag: 'PostgreSQL · DataOps',
-    title: 'Zero-Downtime DDL Linter (ZD001–ZD006)',
+    title: 'Zero-Downtime DDL Linter (ZD001–ZD007)',
     description:
-      'Test live PostgreSQL migrations for missing lock_timeout, blocking indexes, table-rewriting TYPE changes, and unguarded SET NOT NULL.',
+      'Test live PostgreSQL migrations for missing lock_timeout, blocking indexes, TYPE rewrites, unguarded SET NOT NULL, explicit LOCK TABLE, and volatile ADD COLUMN defaults.',
   },
   {
     href: '/labs#name-matcher',

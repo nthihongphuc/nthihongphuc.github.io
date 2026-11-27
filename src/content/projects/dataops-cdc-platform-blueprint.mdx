@@ -1,8 +1,8 @@
 ---
 title: "DataOps & Real-Time CDC Platform Blueprint"
 repoName: "dataops-cdc-platform-blueprint"
-tagline: "End-to-end PostgreSQL zero-downtime DDL CI/CD, Debezium + Redpanda -> ClickHouse real-time CDC, dbt-clickhouse marts, and live YAML data contracts."
-summary: "Four-pillar DataOps platform combining a sqlglot AST zero-downtime linter (ZD001-ZD006), Liquibase, sub-second logical CDC with deterministic LSN ordering, 42/42 dbt-clickhouse build, and 0.0000 OLTP-to-OLAP GMV parity."
+tagline: "End-to-end PostgreSQL zero-downtime DDL CI/CD (ZD001-ZD007), zero-restart schema evolution, Debezium + Redpanda -> ClickHouse real-time CDC, dbt-clickhouse marts, and live YAML data contracts."
+summary: "Four-pillar DataOps platform combining a sqlglot AST zero-downtime linter (ZD001-ZD007), Liquibase, zero-restart CDC schema evolution (14.6ms ADD COLUMN, unchanged walsender PID), 42/42 dbt-clickhouse build, and 0.0000 OLTP-to-OLAP GMV parity."
 order: 2
 featured: true
 status: "Verified Live"
@@ -19,39 +19,40 @@ stack:
   - "dbt-clickhouse 1.8"
   - "Liquibase 4.29"
   - "sqlglot"
-testCount: 35
+testCount: 40
 githubUrl: "https://github.com/nthihongphuc/dataops-cdc-platform-blueprint"
 ciBadgeUrl: "https://github.com/nthihongphuc/dataops-cdc-platform-blueprint/actions/workflows/dataops-ci.yml/badge.svg"
 ciWorkflowUrl: "https://github.com/nthihongphuc/dataops-cdc-platform-blueprint/actions/workflows/dataops-ci.yml"
 primaryMetric:
-  value: "443.8ms CDC · 0.0000 GMV Drift"
-  label: "42/42 dbt-clickhouse build (1.11s) · 4/4 source freshness (0.27s)"
+  value: "443.8ms CDC · 14.6ms DDL"
+  label: "Zero-restart schema evolution · 42/42 dbt (1.09s) · 0.0000 GMV drift · 40 pytest"
 verifiedMetrics:
-  - label: "Live CDC INSERT Latency"
-    value: "443.8 ms"
+  - label: "Live CDC Baseline Latency"
+    value: "443.8 ms INSERT"
     context: "LSN-fenced PG commit to ClickHouse visibility (warm run); UPDATE 1,027.6ms; DELETE 558.1ms"
-  - label: "dbt-clickhouse Build"
-    value: "42 / 42 PASS"
-    context: "4 staging views + 2 MergeTree marts + 36 tests in 1.11s; 4/4 freshness in 0.27s"
-  - label: "OLTP <-> OLAP GMV Parity"
-    value: "$4,100.95 == $4,100.95"
-    context: "Exact Decimal(12,2) reconciliation (0.0000 drift, 9 active orders on both sides)"
+  - label: "Zero-Restart Schema Evolution"
+    value: "14.6 ms ADD COLUMN"
+    context: "walsender PID 126->126 unchanged; post-DDL INSERT 892.0ms / UPDATE 541.2ms / DELETE 280.1ms; 8/8 historical rows NULL"
+  - label: "dbt-clickhouse & GMV Parity"
+    value: "42 / 42 PASS (1.09s)"
+    context: "Post-evolution build PASS; 4/4 freshness (0.27s); exact Decimal(12,2) GMV $4,100.95 == $4,100.95 (0.0000 drift)"
   - label: "Zero-Downtime DDL Linter"
-    value: "ZD001 – ZD006"
-    context: "sqlglot PostgreSQL AST linter passing 4 changesets (30 statements, 0 findings)"
+    value: "ZD001 – ZD007 (40 pytest)"
+    context: "sqlglot AST linter including ZD007 explicit LOCK TABLE & volatile ADD COLUMN ... DEFAULT rewrite detection"
 quickstart:
   - "cp .env.example .env"
   - "docker compose -p dataops_cdc up -d"
   - "docker compose -p dataops_cdc --profile tools build dbt"
   - "python -m src.linter.zero_downtime_linter migrations/changesets/"
   - "python scripts/verify_e2e_realtime_cdc.py"
+  - "python scripts/drill_schema_evolution.py"
 ---
 
 ## Problem Statement
 
 Modern OLTP-to-OLAP pipelines break at the boundaries between teams:
 
-1. **Schema changes break live traffic and downstream CDC:** Unreviewed `CREATE INDEX` or `ALTER COLUMN TYPE` statements lock OLTP writers, while uncoordinated drops corrupt Kafka/ClickHouse ingestion.
+1. **Schema changes break live traffic and downstream CDC:** Unreviewed `CREATE INDEX`, `ALTER COLUMN TYPE`, explicit `LOCK TABLE`, or volatile `ADD COLUMN ... DEFAULT gen_random_uuid()` statements lock OLTP writers, while uncoordinated drops or restarts disrupt Kafka/ClickHouse logical streaming.
 2. **Event ordering races in analytical sinks:** ClickHouse `ReplacingMergeTree` deduplicates asynchronously during background merges, and millisecond timestamps alone cannot distinguish two `UPDATE` statements committed inside the same millisecond.
 3. **Silent numeric drift:** Floating-point serialization introduces penny rounding errors between transactional revenue and BI serving marts.
 
@@ -61,12 +62,12 @@ Modern OLTP-to-OLAP pipelines break at the boundaries between teams:
 
 ```text
 [Pillar 1: DataOps CI/CD]
-  sqlglot Zero-Downtime Linter (ZD001-ZD006) ──► Liquibase 4.29 (001..004 + lock_timeout)
+  sqlglot Zero-Downtime Linter (ZD001-ZD007) ──► Liquibase 4.29 (001..004 + lock_timeout)
                                                               │
                                                               ▼
-[Pillar 2: Real-Time Logical CDC]
+[Pillar 2: Real-Time Logical CDC & Zero-Restart Evolution]
   PostgreSQL 16 (wal_level=logical, REPLICA IDENTITY FULL, retail_cdc_pub)
-        │  pgoutput (non-superuser debezium_cdc role)
+        │  pgoutput (non-superuser debezium_cdc role, continuous walsender PID)
         ▼
   Debezium Connect 2.7.3 (ExtractNewRecordState + decimal.handling.mode=string)
         │  Flat JSONEachRow
@@ -82,28 +83,28 @@ Modern OLTP-to-OLAP pipelines break at the boundaries between teams:
 
 ## Technical Trade-offs & Hardening Lessons
 
-- **Deterministic intra-millisecond WAL ordering:** Using `source.ts_ms` alone fails when two `UPDATE` statements modify the same order inside one PostgreSQL transaction. Computing `_version = bitShiftLeft(toUInt64(1), 62) + coalesce(__source_lsn, __source_ts_ms)` for live WAL events (`c`/`u`/`d`) versus raw LSN for snapshot rows (`r`) guarantees live mutations strictly outrank snapshot rows and preserves exact LSN order—verified by a live same-millisecond double-`UPDATE` drill (`$80 -> $85 SHIPPED` deterministically wins).
+- **Rule `ZD007` (blocking `LOCK TABLE` & volatile `ADD COLUMN ... DEFAULT` rewrites):** Even on PostgreSQL 11+, `ADD COLUMN ... DEFAULT random()` / `gen_random_uuid()` / `clock_timestamp()` / `nextval()` (or `SERIAL`/`BIGSERIAL`) forces a full table rewrite under `ACCESS EXCLUSIVE` lock, while explicit `LOCK TABLE` statements queue OLTP traffic. `ZD007` catches both via `sqlglot` AST inspection while permitting metadata-only PG 11+ constant/NULL/STABLE defaults (`14.6 ms` verified live) and two-step `ADD COLUMN` + `ALTER COLUMN ... SET DEFAULT`.
+- **Zero-restart live schema evolution (`scripts/drill_schema_evolution.py`):** Verified additive column evolution live across PostgreSQL -> Debezium -> Redpanda -> ClickHouse -> `dbt` without restarting Debezium or PostgreSQL (`walsender` PID `126 -> 126` unchanged), preserving `8/8` historical rows cleanly as `NULL` while immediately streaming new values through `INSERT`, `UPDATE`, and `DELETE`.
+- **Deterministic intra-millisecond WAL ordering:** Computing `_version = bitShiftLeft(toUInt64(1), 62) + coalesce(__source_lsn, __source_ts_ms)` for live WAL events (`c`/`u`/`d`) versus raw LSN for snapshot rows (`r`) guarantees live mutations strictly outrank snapshot rows and preserves exact LSN order—verified by a live same-millisecond double-`UPDATE` drill (`$80 -> $85 SHIPPED` deterministically wins).
 - **Immediate deduplication without waiting for merges:** Staging views (`stg_orders`, `stg_customers`, `stg_products`, `stg_order_items`) apply `row_number() OVER (PARTITION BY <pk> ORDER BY _version DESC, _ingested_at DESC) = 1` filtered by `_is_deleted = 0`, giving instant read-your-writes consistency for `INSERT`, `UPDATE`, and `DELETE`.
-- **Penny-exact currency precision:** Configuring Debezium with `decimal.handling.mode=string` and ingesting into ClickHouse `Decimal(12, 2)` prevents IEEE-754 float drift.
-- **Least-privilege logical replication:** Liquibase pre-creates `retail_cdc_pub` so Debezium connects as non-superuser `debezium_cdc` (`LOGIN REPLICATION` + `SELECT` only) with `publication.autocreate.mode=disabled`.
+- **Penny-exact currency precision & least-privilege CDC:** Debezium runs with `decimal.handling.mode=string` into ClickHouse `Decimal(12, 2)` and connects as non-superuser `debezium_cdc` (`LOGIN REPLICATION` + `SELECT` only, `publication.autocreate.mode=disabled`).
 
 ## Verification & Benchmarks
 
-Measured live across back-to-back runs of `python scripts/verify_e2e_realtime_cdc.py`:
+Measured live across `scripts/verify_e2e_realtime_cdc.py` and `scripts/drill_schema_evolution.py`:
 
 | Verification Gate | Measured Live Result | Status |
 | :--- | :--- | :---: |
-| **Zero-Downtime DDL Linter** | `4 files \| 30 statements \| 0 findings` (`ZD001`–`ZD006`) | PASS |
-| **Live CDC `INSERT` Latency** | **`443.8 ms`** (warm run, LSN-fenced commit to ClickHouse) | PASS |
-| **Live CDC `UPDATE` Latency** | **`1,027.6 ms`** (warm run, `$199.95 PENDING -> $249.95 PAID`) | PASS |
+| **Zero-Downtime DDL Linter (`ZD001`–`ZD007`)** | `4 files \| 30 statements \| 0 findings` + blocking `LOCK TABLE` & volatile `DEFAULT` guards | PASS |
+| **Live CDC Baseline Latency (Warm Run)** | `INSERT` **`443.8 ms`** · `UPDATE` **`1,027.6 ms`** · `DELETE` **`558.1 ms`** | PASS |
 | **Same-ms Double `UPDATE`** | Deterministic LSN tie-break (`$85.00 SHIPPED` wins) | PASS |
-| **Live CDC `DELETE` Latency** | **`558.1 ms`** (`_op='d'`, `_is_deleted=1`, hidden from `stg_orders`) | PASS |
-| **`dbt-clickhouse` Build** | **`42 / 42 PASS`** (`1.11s` / `1.18s`), **0 WARN / 0 ERROR** | PASS |
-| **`dbt` Source Freshness** | **`4 / 4 sources PASS`** (`0.27s`) | PASS |
+| **Zero-Restart Schema Evolution DDL** | **`14.6 ms`** PG metadata-only `ADD COLUMN`, **`walsender` PID `126 -> 126` unchanged** | PASS |
+| **Post-Evolution CDC & Backfill Hygiene** | `INSERT` **`892.0 ms`** · `UPDATE` **`541.2 ms`** · `DELETE` **`280.1 ms`** · **`8/8`** historical rows `NULL` | PASS |
+| **`dbt-clickhouse` Build & Freshness** | **`42 / 42 PASS`** (`1.09s` post-evolution / `1.11s` baseline), **`4 / 4`** freshness (`0.27s`) | PASS |
 | **Live Data Contracts Parity** | `PG orders=9 == CH stg_orders=9`, **GMV `$4,100.95 == $4,100.95` (`0.0000` drift)** | PASS |
-| **Automated Unit & Hygiene Suite** | **35 / 35 `pytest` PASS** | PASS |
+| **Automated Unit & Hygiene Suite** | **40 / 40 `pytest` PASS** | PASS |
 
-Try the browser-native TypeScript port of the `ZD001–ZD006` DDL Linter directly in [Interactive Labs](/labs#ddl-linter).
+Try the browser-native TypeScript port of the `ZD001–ZD007` DDL Linter—including the interactive `ZD007` preset—directly in [Interactive Labs](/labs#ddl-linter).
 
 ## Quickstart
 
@@ -112,13 +113,16 @@ cp .env.example .env
 docker compose -p dataops_cdc up -d
 docker compose -p dataops_cdc --profile tools build dbt
 
-# 1. Lint PostgreSQL migrations
+# 1. Lint PostgreSQL migrations (ZD001-ZD007)
 python -m src.linter.zero_downtime_linter migrations/changesets/
 
 # 2. Execute end-to-end CDC latency, dbt build & live Data Contract reconciliation
 python scripts/verify_e2e_realtime_cdc.py
 
-# 3. Unit tests & clean teardown
+# 3. Execute live zero-restart schema evolution drill
+python scripts/drill_schema_evolution.py
+
+# 4. Unit tests (40 pytest) & clean teardown
 python -m pytest -v
 docker compose -p dataops_cdc --profile tools down -v --remove-orphans
 ```

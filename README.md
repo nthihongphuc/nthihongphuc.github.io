@@ -17,7 +17,7 @@ Live site: [https://nthihongphuc.github.io](https://nthihongphuc.github.io)
 - **Content Collections:** Typed MDX collections (`src/content.config.ts`) for 6 deep Project Case Studies (`src/content/projects/`) and 4 Technical Research articles (`src/content/blog/`)
 - **Live Public GitHub Sync:** `scripts/sync-github.mjs` pulls strictly public, non-fork, non-archived repositories from `https://api.github.com/users/nthihongphuc/repos` into `src/data/github-repos.json` with offline/rate-limit fallback and weekly Monday `02:00 UTC` GitHub Actions refreshes
 - **Interactive Browser-Native Labs (`/labs`):**
-  1. `src/lib/dba-tools/ddlLinter.ts` — PostgreSQL Zero-Downtime DDL Linter (`ZD001–ZD006`)
+  1. `src/lib/dba-tools/ddlLinter.ts` — PostgreSQL Zero-Downtime DDL Linter (`ZD001–ZD007`)
   2. `src/lib/dba-tools/nameMatcher.ts` — SQL Server → PostgreSQL Canonical-Token Matcher & Zero-Guess Collision Detector
   3. `src/lib/dba-tools/cutoverEstimator.ts` — SQL Server Wave Cutover Downtime & SLA Estimator
 - **Verification & Security Hygiene:** Vitest unit suite (`tests/dba-tools.test.ts`), `astro check`, post-build `dist/` route/SEO/link/allowlist verifier (`scripts/verify-dist.mjs`), and zero-finding strict leak guard checks

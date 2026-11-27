@@ -84,4 +84,4 @@ Two practical SQL tuning habits save hours during plan regressions:
 - **Toggle `ALTER INDEX idx_br_room_dates INVISIBLE / VISIBLE`:** Lets you compare `TABLE ACCESS FULL` against a covering composite `(room_id, check_in_date, check_out_date, booking_id)` `INDEX RANGE SCAN` on 250,000 `booking_rooms` rows reproducibly without rebuilding the index.
 - **Avoid `ORA-30009` in synthetic generators:** Replace single-level `CONNECT BY LEVEL <= 250000` with cross-joined `CONNECT BY LEVEL <= 1000` CTEs to keep PGA memory flat when seeding ~801,000 benchmark rows.
 
-Inspect every runnable SQL script, RMAN backup wrapper, and the 40-test static hygiene suite in [`oracle-dba-security-tuning-lab`](/projects/oracle-dba-security-tuning-lab).
+Inspect every runnable SQL script, RMAN backup wrapper, Pillar 4 (`04-diagnostics/`) read-only `CON_ID`-aware Day-2 Diagnostic Kit, and the 53-test static hygiene suite in [`oracle-dba-security-tuning-lab`](/projects/oracle-dba-security-tuning-lab).

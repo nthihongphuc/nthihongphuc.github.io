@@ -1,8 +1,8 @@
 ---
-title: "Oracle 23ai Free — Enterprise DBA Security, OLTP Tuning & RMAN DR Lab"
+title: "Oracle 23ai Free — Enterprise DBA Security, OLTP Tuning, RMAN DR & Day-2 Diagnostics"
 repoName: "oracle-dba-security-tuning-lab"
-tagline: "Multitenant PDB RBAC, DBMS_ASSERT dynamic privilege delegation, Shared-Pool-friendly static VPD, Unified Audit/FGA purge automation, deadlock-free OLTP booking concurrency, and RMAN PITR."
-summary: "Remediates 7 classic Oracle production anti-patterns across PDB security, cursor-sharing VPD predicates, rolling Unified Audit cleanup, lock-ordered PL/SQL booking APIs with DBMS_XPLAN tuning, and automated RMAN Level 0/1 backups."
+tagline: "Multitenant PDB RBAC, DBMS_ASSERT dynamic privilege delegation, Shared-Pool-friendly static VPD, Unified Audit/FGA purge automation, deadlock-free OLTP concurrency, RMAN PITR, and a CON_ID-aware Day-2 Diagnostic Kit."
+summary: "Four-pillar Oracle 23ai Free DBA lab remediating 8 classic production anti-patterns across PDB security, static VPD cursor sharing, rolling audit purge, lock-ordered PL/SQL booking, RMAN Level 0/1 DR, and a strictly read-only CON_ID-aware Day-2 Diagnostic & Wait-Event Kit (04-diagnostics/, 53 pytest)."
 order: 6
 featured: true
 status: "CI Verified"
@@ -17,43 +17,46 @@ stack:
   - "Unified Audit / FGA"
   - "DBMS_XPLAN"
   - "RMAN"
-testCount: 40
+  - "CON_ID Diagnostics"
+testCount: 53
 githubUrl: "https://github.com/nthihongphuc/oracle-dba-security-tuning-lab"
 ciBadgeUrl: "https://github.com/nthihongphuc/oracle-dba-security-tuning-lab/actions/workflows/ci.yml/badge.svg"
 ciWorkflowUrl: "https://github.com/nthihongphuc/oracle-dba-security-tuning-lab/actions/workflows/ci.yml"
 primaryMetric:
-  value: "7 Anti-Patterns Fixed · 40 pytest"
-  label: "Oracle 23ai PDB DBMS_ASSERT · Static VPD · Rolling Audit Purge · RMAN PITR"
+  value: "4 Pillars · 53 pytest"
+  label: "PDB DBMS_ASSERT · Static VPD · RMAN PITR · CON_ID-aware Day-2 Diagnostic Kit"
 verifiedMetrics:
-  - label: "Security Architecture"
+  - label: "Pillar 1 · Security Architecture"
     value: "PDB + VPD + FGA"
     context: "DBMS_ASSERT whitelist, STATIC VPD + SYS_CONTEXT cursor sharing, rolling UTC audit purge"
-  - label: "OLTP Concurrency & Schema"
+  - label: "Pillar 2 · OLTP Concurrency & Schema"
     value: "8 3NF Tables (~801k rows)"
-    context: "Ascending room_id lock ordering + FOR UPDATE WAIT 5 + ORA-30006 handling"
-  - label: "RMAN Backup & DR"
-    value: "Level 0 + Level 1"
-    context: "BASIC compressed scripts, ARCHIVELOG pre-flight, PDB PITR & RECOVER TABLE runbook"
+    context: "Ascending room_id lock ordering + FOR UPDATE WAIT 5 + ORA-30006 handling + DBMS_XPLAN"
+  - label: "Pillar 3 & 4 · RMAN DR & Day-2 Diagnostics"
+    value: "Level 0/1 + 04-diagnostics/"
+    context: "CON_ID-aware Top SQL/Waits & force_matching_signature, Blocking Tree, FRA/Redo, Stale Stats"
   - label: "Static Hygiene Suite"
-    value: "40 / 40 PASS"
-    context: "Zero _ORACLE_SCRIPT hacks, zero SQLi concat, verified Oracle primitives & Compose spec"
+    value: "53 / 53 PASS"
+    context: "Strictly read-only 04-diagnostics/ guard, zero _ORACLE_SCRIPT hacks, zero SQLi concat & Compose spec"
 quickstart:
   - "cp .env.example .env"
   - "docker compose up -d"
   - "docker exec -it oracle-lab-01 sqlplus / as sysdba @/opt/lab/01-security/01_pdb_rbac_setup.sql"
+  - "docker exec -it oracle-lab-01 sqlplus / as sysdba @/opt/lab/04-diagnostics/01_top_sql_and_waits.sql"
   - "pytest -v tests/test_sql_hygiene.py"
 ---
 
 ## Problem Statement
 
-Legacy and textbook Oracle scripts regularly fail production security audits and high-concurrency OLTP stress tests:
+Legacy and textbook Oracle scripts regularly fail production security audits, high-concurrency OLTP stress tests, and 2 AM incident triage:
 
 - Executing `_ORACLE_SCRIPT=TRUE` inside `CDB$ROOT` instead of isolating schemas in a Pluggable Database (`FREEPDB1`).
 - Returning per-user literal strings from VPD policy functions, triggering **Shared Pool hard-parse storms** (`ROW_LEVEL_SEC_MISMATCH`).
 - Writing dynamic `GRANT` wrappers via raw string concatenation susceptible to SQL injection and `WITH GRANT OPTION` privilege escalation.
 - Leaving Foreign Keys unindexed (triggering child TM table locks on parent `DELETE`), generating `ORA-00060` deadlocks on multi-room bookings, or leaking `ORA-30009` PGA memory in synthetic row generators.
+- Running ad-hoc incident scripts that ignore Multitenant `CON_ID`, miss `AUTOEXTEND` tablespace headroom, or fail to detect literal-SQL hard-parse storms (`force_matching_signature`).
 
-`oracle-dba-security-tuning-lab` systematically demonstrates Before-vs-After production remediations across Security, OLTP Tuning, and RMAN Disaster Recovery.
+`oracle-dba-security-tuning-lab` systematically demonstrates Before-vs-After production remediations across **four pillars**: Enterprise Security, OLTP Tuning, RMAN Disaster Recovery, and a strictly read-only **Day-2 Diagnostic & Wait-Event Kit (`04-diagnostics/`)**.
 
 ## Architecture
 
@@ -75,11 +78,17 @@ Oracle 23ai Free Container (oracle-lab-01)
 
 03-backup-recovery-rman
   └── run_rman_backup.sh (flock + LOG_MODE pre-flight + ORA-/RMAN- scan) -> Level 0 / Level 1 + DR Runbook
+
+04-diagnostics (Strictly Read-Only, CON_ID-Aware Day-2 Incident Triage Kit)
+  ├── 01_top_sql_and_waits.sql            -> Top SQL, non-idle waits, force_matching_signature & PGA/SGA
+  ├── 02_blocking_tree_and_locks.sql      -> CONNECT BY NOCYCLE blocking tree, lock modes 0-6 & active UNDO
+  ├── 03_tablespace_fra_capacity.sql      -> Autoextend headroom, TEMP consumers, FRA & 24h redo switches
+  └── 04_invalid_objects_stale_stats.sql  -> Invalid objects, stale stats, unindexed FKs & unusable indexes
 ```
 
 ## Technical Trade-offs & Hardening Lessons
 
-Seven concrete Oracle DBA anti-patterns remediated and verified in static hygiene CI:
+Eight concrete Oracle DBA anti-patterns remediated and verified in static hygiene CI:
 
 1. **Multitenant isolation:** Clean `ALTER SESSION SET CONTAINER = FREEPDB1;`, bounded `MAXSIZE` tablespaces, explicit quotas, and `RESOURCE_LIMIT=TRUE`—never `_ORACLE_SCRIPT=TRUE` or `GRANT ALL PRIVILEGES`.
 2. **SQL-injection-proof delegation:** Invoker's Rights (`AUTHID CURRENT_USER`), static privilege allow-list (`SELECT/INSERT/UPDATE/DELETE/EXECUTE`), explicit object whitelist table, `DBMS_ASSERT` validation blocking `@dblink` and `PUBLIC`, and rollback-safe autonomous audit logging.
@@ -88,10 +97,11 @@ Seven concrete Oracle DBA anti-patterns remediated and verified in static hygien
 5. **Deadlock-free multi-room booking API:** Atomic `INSERT ... RETURNING booking_id INTO`, deterministic ascending `room_id` lock ordering with `SELECT ... FOR UPDATE OF r.room_id WAIT 5` and explicit `ORA-30006` timeout handling.
 6. **`ORA-30009`-safe synthetic seeding:** Replaces single-level `CONNECT BY LEVEL <= 250000` (which exhausts PGA memory) with bounded cross-join generators (`CONNECT BY LEVEL <= 1000`).
 7. **Accurate `DBMS_XPLAN` capture:** Uses `SET SERVEROUTPUT OFF` before `DBMS_XPLAN.DISPLAY_CURSOR(NULL, NULL, 'ALLSTATS LAST')` so `DBMS_OUTPUT.GET_LINES` does not hijack the last cursor handle, and toggles `ALTER INDEX ... INVISIBLE / VISIBLE` to benchmark access paths cleanly without dropping indexes.
+8. **Strictly read-only `CON_ID`-aware Day-2 diagnostics (`04-diagnostics/`):** Four CI-guarded read-only (`SELECT`-only) triage scripts surfacing Top SQL/non-idle wait events and `force_matching_signature` literal-SQL hard-parse storms, `CONNECT BY NOCYCLE` blocking lock trees, tablespace `AUTOEXTEND` headroom / FRA `ORA-19809` saturation / hourly redo log switch storms, and stale optimizer statistics / invalid objects / unindexed foreign keys.
 
 ## Verification & Benchmarks
 
-- **40 / 40 `pytest` static hygiene checks passing** (`tests/test_sql_hygiene.py`): Verifies zero hardcoded credentials, zero `_ORACLE_SCRIPT` workarounds, strict `DBMS_ASSERT` usage, static VPD invariants, FK index coverage, RMAN script syntax, and Docker Compose health configuration.
+- **53 / 53 `pytest` static hygiene checks passing** (`tests/test_sql_hygiene.py`): Verifies strictly read-only enforcement across Pillar 4 (`04-diagnostics/`), Multitenant `CON_ID` hygiene, zero hardcoded credentials, zero `_ORACLE_SCRIPT` workarounds, strict `DBMS_ASSERT` usage, static VPD invariants, FK index coverage, RMAN script syntax, and Docker Compose health configuration.
 - **Included `DBMS_XPLAN` benchmark harness (`04_benchmark_xplan.sql`):** Reproducibly compares `TABLE ACCESS FULL` vs covering composite `INDEX RANGE SCAN` on `booking_rooms` (~250k rows) via `INVISIBLE/VISIBLE` index toggling, plus row-by-row PL/SQL cursor loops vs pure set-based `MERGE INTO invoices` / CTE joins.
 - **RMAN DR Runbook (`DR_PITR_RUNBOOK.md`):** Documents online PDB Point-in-Time Recovery and `RMAN RECOVER TABLE` workflows targeting `RPO <= 15m` and `RTO <= 30m` with 7-day compressed Level 0/1 retention (`BASIC`, license-free).
 
@@ -110,7 +120,13 @@ docker exec -it oracle-lab-01 sqlplus / as sysdba @/opt/lab/01-security/02_safe_
 docker exec -it oracle-lab-01 sqlplus / as sysdba @/opt/lab/01-security/03_vpd_rls_shared_pool.sql
 docker exec -it oracle-lab-01 sqlplus / as sysdba @/opt/lab/01-security/04_unified_audit_fga.sql
 
-# Static SQL & Security Hygiene Suite (40 tests)
+# Pillar 4: Strictly Read-Only CON_ID-Aware Day-2 Diagnostics
+docker exec -it oracle-lab-01 sqlplus / as sysdba @/opt/lab/04-diagnostics/01_top_sql_and_waits.sql
+docker exec -it oracle-lab-01 sqlplus / as sysdba @/opt/lab/04-diagnostics/02_blocking_tree_and_locks.sql
+docker exec -it oracle-lab-01 sqlplus / as sysdba @/opt/lab/04-diagnostics/03_tablespace_fra_capacity.sql
+docker exec -it oracle-lab-01 sqlplus / as sysdba @/opt/lab/04-diagnostics/04_invalid_objects_stale_stats.sql
+
+# Static SQL, Security & Read-Only Hygiene Suite (53 pytest)
 pip install -r requirements.txt
 pytest -v tests/test_sql_hygiene.py
 ```

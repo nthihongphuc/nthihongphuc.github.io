@@ -1,11 +1,11 @@
 /**
- * PostgreSQL Zero-Downtime DDL Migration Linter (ZD001-ZD006).
+ * PostgreSQL Zero-Downtime DDL Migration Linter (ZD001-ZD007).
  *
  * Pure TypeScript browser-native implementation aligned with the production
  * linter in dataops-cdc-platform-blueprint/src/linter/zero_downtime_linter.py.
  */
 
-export type DdlRuleId = 'ZD001' | 'ZD002' | 'ZD003' | 'ZD004' | 'ZD005' | 'ZD006';
+export type DdlRuleId = 'ZD001' | 'ZD002' | 'ZD003' | 'ZD004' | 'ZD005' | 'ZD006' | 'ZD007';
 
 export type DdlSeverity = 'ERROR' | 'WARNING';
 
@@ -50,6 +50,38 @@ const ZERO_TIMEOUT_RE = /^(?:0+(?:\.0+)?\s*(?:us|ms|s|min|h|d)?|default)$/i;
 const DDL_PREFIX_RE = /^\s*(CREATE|ALTER|DROP|TRUNCATE)\b/i;
 const ALTER_TABLE_HEADER_RE =
   /^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?((?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?)\s+([\s\S]+)$/i;
+const LOCK_TABLE_ANY_MODE_RE = /\bIN\s+([A-Z]+(?:\s+[A-Z]+)*)\s+MODE\b/i;
+const BLOCKING_LOCK_MODES = new Set([
+  'ACCESS EXCLUSIVE',
+  'EXCLUSIVE',
+  'SHARE',
+  'SHARE ROW EXCLUSIVE',
+]);
+const VOLATILE_DEFAULT_FUNCTIONS = new Set([
+  'random',
+  'clock_timestamp',
+  'timeofday',
+  'gen_random_uuid',
+  'uuid_generate_v1',
+  'uuid_generate_v1mc',
+  'uuid_generate_v4',
+  'nextval',
+  'currval',
+  'lastval',
+  'setval',
+  'txid_current',
+  'pg_current_xact_id',
+]);
+const SERIAL_COLUMN_TYPES = new Set([
+  'SERIAL',
+  'BIGSERIAL',
+  'SMALLSERIAL',
+  'SERIAL2',
+  'SERIAL4',
+  'SERIAL8',
+]);
+const DEFAULT_END_CONSTRAINT_RE =
+  /^(?:NOT\s+NULL|NULL|CHECK|CONSTRAINT|UNIQUE|PRIMARY\s+KEY|REFERENCES|GENERATED|COLLATE|DEFERRABLE|NOT\s+DEFERRABLE|INITIALLY)\b/i;
 
 function extractIgnoreRules(commentText: string): Set<string> {
   const rules = new Set<string>();
@@ -321,6 +353,119 @@ function isPositiveLockTimeout(rawValue: string): boolean {
   return Number.parseFloat(numericMatch[1]) > 0;
 }
 
+function detectBlockingLockMode(lockSql: string): string | null {
+  const modeMatch = lockSql.match(LOCK_TABLE_ANY_MODE_RE);
+  if (!modeMatch) {
+    // PostgreSQL LOCK [TABLE] without an explicit IN ... MODE defaults to ACCESS EXCLUSIVE.
+    return 'ACCESS EXCLUSIVE (default)';
+  }
+  const mode = modeMatch[1].trim().replace(/\s+/g, ' ').toUpperCase();
+  return BLOCKING_LOCK_MODES.has(mode) ? mode : null;
+}
+
+function stripSingleQuotedLiterals(text: string): string {
+  let out = '';
+  let inSingle = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    const nxt = i + 1 < text.length ? text[i + 1] : '';
+    if (inSingle) {
+      if (ch === "'" && nxt === "'") {
+        out += '  ';
+        i += 1;
+      } else if (ch === "'") {
+        inSingle = false;
+        out += "'";
+      } else {
+        out += ' ';
+      }
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      out += "'";
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function extractTopLevelDefaultExpr(colDefBody: string): string | null {
+  const stripped = stripSingleQuotedLiterals(colDefBody);
+  let depth = 0;
+  let inDouble = false;
+  let defaultExprStart = -1;
+
+  for (let i = 0; i < stripped.length; i += 1) {
+    const ch = stripped[i];
+    const nxt = i + 1 < stripped.length ? stripped[i + 1] : '';
+
+    if (inDouble) {
+      if (ch === '"' && nxt === '"') {
+        i += 1;
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      continue;
+    }
+    if (ch === '(') {
+      depth += 1;
+      continue;
+    }
+    if (ch === ')') {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+
+    if (depth === 0) {
+      const prev = i > 0 ? stripped[i - 1] : ' ';
+      const atBoundary = !/[A-Za-z0-9_$]/.test(prev);
+      if (defaultExprStart === -1) {
+        if (atBoundary && /^DEFAULT\b/i.test(stripped.slice(i))) {
+          defaultExprStart = i + 7;
+          i += 6;
+        }
+      } else if (atBoundary && DEFAULT_END_CONSTRAINT_RE.test(stripped.slice(i))) {
+        return stripped.slice(defaultExprStart, i).trim();
+      }
+    }
+  }
+
+  return defaultExprStart === -1 ? null : stripped.slice(defaultExprStart).trim();
+}
+
+function detectVolatileAddColumnDefault(colDefBody: string): string | null {
+  const leadingTypeMatch = colDefBody.match(/^\s*("[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)\b/);
+  if (leadingTypeMatch) {
+    const typeUpper = normalizeIdentifier(leadingTypeMatch[1]).toUpperCase();
+    if (SERIAL_COLUMN_TYPES.has(typeUpper)) {
+      return `${typeUpper} (implicit nextval())`;
+    }
+  }
+
+  const defaultExpr = extractTopLevelDefaultExpr(colDefBody);
+  if (!defaultExpr) {
+    return null;
+  }
+
+  const fnCallRe = /(?:"([A-Za-z_][A-Za-z0-9_$]*)"|\b([A-Za-z_][A-Za-z0-9_$]*))\s*\(/g;
+  let match: RegExpExecArray | null = fnCallRe.exec(defaultExpr);
+  while (match !== null) {
+    const fnName = (match[1] ?? match[2]).toLowerCase();
+    if (VOLATILE_DEFAULT_FUNCTIONS.has(fnName)) {
+      return `${fnName}()`;
+    }
+    match = fnCallRe.exec(defaultExpr);
+  }
+
+  return null;
+}
+
 export function lintPostgresDdl(sqlText: string): DdlLintReport {
   const chunks = splitSqlStatements(sqlText);
   const findings: DdlFinding[] = [];
@@ -419,6 +564,22 @@ export function lintPostgresDdl(sqlText: string): DdlLintReport {
       continue;
     }
 
+    // ZD007: Explicit blocking LOCK [TABLE] statements
+    if (/^\s*LOCK\b/i.test(sql)) {
+      const blockingMode = detectBlockingLockMode(sql);
+      if (blockingMode !== null) {
+        pushFinding(chunk, {
+          ruleId: 'ZD007',
+          severity: 'ERROR',
+          lockLevel: `${blockingMode} (explicit LOCK TABLE)`,
+          message: `Explicit LOCK TABLE in ${blockingMode} MODE blocks concurrent production traffic and causes lock-queue pileups.`,
+          remediation:
+            "Remove explicit blocking LOCK TABLE statements (use lock_timeout + non-blocking expand/contract DDL) or annotate with '-- lint-ignore: ZD007'.",
+        });
+      }
+      continue;
+    }
+
     // Inspect ALTER TABLE actions
     const alterMatch = sql.match(ALTER_TABLE_HEADER_RE);
     if (!alterMatch) {
@@ -488,6 +649,30 @@ export function lintPostgresDdl(sqlText: string): DdlLintReport {
             message: `ADD ${isFk ? 'FOREIGN KEY' : 'CHECK'} constraint without NOT VALID scans the entire table under a blocking lock.`,
             remediation:
               'Add the constraint with `NOT VALID` (metadata-only brief lock), then execute `ALTER TABLE ... VALIDATE CONSTRAINT <name>;` using a non-blocking SHARE UPDATE EXCLUSIVE lock.',
+          });
+        }
+        continue;
+      }
+
+      // ZD007: ALTER TABLE ... ADD [COLUMN] ... DEFAULT <volatile_expr> (or SERIAL rewrite)
+      const addColMatch =
+        action.match(
+          /^\s*ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?("[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)\s+([\s\S]+)$/i
+        ) ??
+        action.match(
+          /^\s*ADD\s+(?:IF\s+NOT\s+EXISTS\s+)?(?!(?:CONSTRAINT|CHECK|FOREIGN\s+KEY|PRIMARY\s+KEY|UNIQUE|EXCLUDE)\b)("[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)\s+([\s\S]+)$/i
+        );
+      if (addColMatch) {
+        const colLabel = normalizeIdentifier(addColMatch[1]);
+        const volatileExpr = detectVolatileAddColumnDefault(addColMatch[2]);
+        if (volatileExpr !== null) {
+          pushFinding(chunk, {
+            ruleId: 'ZD007',
+            severity: 'ERROR',
+            lockLevel: 'ACCESS EXCLUSIVE (table rewrite)',
+            message: `ADD COLUMN "${colLabel}" with volatile DEFAULT "${volatileExpr}" triggers a full table rewrite under ACCESS EXCLUSIVE lock (even in PostgreSQL 11+).`,
+            remediation:
+              "Add the column nullable without a volatile default, then set the default via 'ALTER COLUMN ... SET DEFAULT', backfill in batches, or annotate with '-- lint-ignore: ZD007' if explicitly approved.",
           });
         }
         continue;
@@ -601,5 +786,34 @@ ALTER TABLE retail.orders
 -- lint-ignore: ZD004
 ALTER TABLE retail.orders
   DROP COLUMN IF EXISTS legacy_channel_code;`,
+  },
+  {
+    id: 'zd007-locks-volatile',
+    label: 'ZD007: Blocking Locks & Volatile Defaults',
+    badge: 'Unsafe',
+    description:
+      'Catches explicit blocking LOCK TABLE and volatile ADD COLUMN ... DEFAULT / BIGSERIAL rewrites while allowing PG 11+ constant defaults and two-step SET DEFAULT.',
+    sql: `SET lock_timeout = '3s';
+
+-- UNSAFE (ZD007): explicit blocking table lock
+LOCK TABLE retail.orders IN ACCESS EXCLUSIVE MODE;
+
+-- UNSAFE (ZD007): volatile DEFAULT forces full table rewrite even in PG 11+
+ALTER TABLE retail.orders
+  ADD COLUMN trace_id UUID DEFAULT gen_random_uuid();
+
+-- UNSAFE (ZD007): BIGSERIAL implies volatile nextval() rewrite
+ALTER TABLE retail.orders
+  ADD COLUMN audit_seq BIGSERIAL;
+
+-- SAFE: PG 11+ metadata-only constant default (attmissingval, ~14.6ms)
+ALTER TABLE retail.orders
+  ADD COLUMN IF NOT EXISTS sales_channel VARCHAR(32) DEFAULT 'web';
+
+-- SAFE: Two-step expand pattern for volatile defaults (no table rewrite)
+ALTER TABLE retail.orders
+  ADD COLUMN tracking_id UUID;
+ALTER TABLE retail.orders
+  ALTER COLUMN tracking_id SET DEFAULT gen_random_uuid();`,
   },
 ];

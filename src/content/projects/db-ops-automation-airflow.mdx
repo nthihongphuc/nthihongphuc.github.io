@@ -1,8 +1,8 @@
 ---
-title: "Multi-DBMS Proactive Operations & Maintenance Platform (Airflow)"
+title: "Multi-DBMS Proactive Operations & Maintenance Platform (Airflow + Triage CLI)"
 repoName: "db-ops-automation-airflow"
-tagline: "Clean-architecture SQL Server and PostgreSQL health monitoring, memory grant diagnostics, guarded online index maintenance, and TTL-deduplicated alerting orchestrated by Apache Airflow."
-summary: "Decouples diagnostic SQL templates, typed Python evaluators, YAML threshold validation, and guarded DDL planners from thin Airflow DAGs—covering SQL Server blocking/memory/WAIT_AT_LOW_PRIORITY index ops and PostgreSQL health/VACUUM/invalid-index remediation."
+tagline: "Clean-architecture SQL Server and PostgreSQL health monitoring, memory grant diagnostics, guarded online index maintenance, standalone DBA Incident-Triage CLI, and TTL-deduplicated alerting."
+summary: "Decouples diagnostic SQL, typed Python evaluators, guarded DDL planners, and a standalone DBA Incident-Triage CLI (pg-health, pg-vacuum-advisor, mssql-index-plan) from 4 thin Airflow DAGs—live-verified on PostgreSQL 16.14 (34.62% dead tuples + invalid index remediated to 0.00% / 0 actions) with 48 pytest."
 order: 5
 featured: true
 status: "Verified Live"
@@ -18,47 +18,54 @@ stack:
   - "PostgreSQL 16"
   - "Python 3.11+"
   - "sqlglot"
-testCount: 35
+testCount: 48
 githubUrl: "https://github.com/nthihongphuc/db-ops-automation-airflow"
 ciBadgeUrl: "https://github.com/nthihongphuc/db-ops-automation-airflow/actions/workflows/ci.yml/badge.svg"
 ciWorkflowUrl: "https://github.com/nthihongphuc/db-ops-automation-airflow/actions/workflows/ci.yml"
 primaryMetric:
-  value: "4 Airflow DAGs · 35 pytest"
-  label: "SQL Server WAIT_AT_LOW_PRIORITY ops + Live PG16 health/vacuum/invalid-index verified"
+  value: "34.62% -> 0.00% Bloat · 48 pytest"
+  label: "4 Airflow DAGs + Standalone DBA Triage CLI · Live PG 16.14 bloat & invalid-index verified"
 verifiedMetrics:
-  - label: "Airflow Orchestration"
-    value: "4 Thin DAGs"
-    context: "MSSQL health (5m), memory grants (15m), index maintenance (weekly), PG advisor (10m)"
-  - label: "Live PostgreSQL 16 Verification"
-    value: "100% Verified"
-    context: "Catalog SQL executed live against PG16 for health, dead tuples, and invalid indexes"
-  - label: "Alert Deduplication"
-    value: "SHA-256 + TTL"
-    context: "Suppresses repeated ongoing alerts while immediately re-alerting on WARNING -> CRITICAL"
+  - label: "Live PG 16.14 Bloat & Invalid Index Drill"
+    value: "34.62% -> 0.00% (0 actions)"
+    context: "11,250 dead tuples + real indisvalid=false index detected & cleared via VACUUM (ANALYZE) + DROP INDEX CONCURRENTLY"
+  - label: "Standalone DBA Incident-Triage CLI"
+    value: "src/cli.py (3 subcommands)"
+    context: "pg-health, pg-vacuum-advisor, mssql-index-plan — read-only live triage or offline demo without booting Airflow"
+  - label: "Airflow Orchestration & Alert Dedup"
+    value: "4 Thin DAGs · SHA-256 + TTL"
+    context: "MSSQL health (5m), memory grants (15m), index ops (weekly), PG advisor (10m) with instant severity escalation"
   - label: "Automated Test Suite"
-    value: "35 / 35 PASS"
-    context: "DAG AST validation, sqlglot parsing, threshold invariants, and synthetic incident matrices"
+    value: "48 / 48 PASS"
+    context: "Standalone CLI, DAG AST validation, sqlglot parsing, threshold invariants & synthetic incident matrices"
 quickstart:
   - "python -m pip install -r requirements.txt"
   - "python -m pytest -v"
-  - "cp .env.example .env"
+  - "python -m src.cli pg-health --mode demo --format markdown"
+  - "python -m src.cli pg-vacuum-advisor --mode demo --format markdown"
+  - "python -m src.cli mssql-index-plan --mode demo --format markdown"
   - "docker compose up -d"
 ---
 
 ## Problem Statement
 
-Operational DBA scripts often decay into fragile cron jobs or monolithic Airflow DAGs where raw SQL, alert thresholds, and side-effecting maintenance statements are tightly tangled—making them impossible to unit test without a live database and dangerous to run during peak OLTP traffic.
+Operational DBA scripts often decay into fragile cron jobs or monolithic Airflow DAGs where raw SQL, alert thresholds, and side-effecting maintenance statements are tightly tangled—making them impossible to unit test without a live database, awkward to invoke during an on-call incident, and dangerous to run during peak OLTP traffic.
 
-`db-ops-automation-airflow` applies clean software architecture to multi-DBMS reliability engineering: every diagnostic SQL query, YAML threshold validator, maintenance planner, and alert deduplicator lives in a typed, independently testable Python core (`src/`), while Airflow DAGs (`dags/`) remain thin, `dry_run=True`-by-default orchestration wrappers.
+`db-ops-automation-airflow` applies clean software architecture to multi-DBMS reliability engineering: every diagnostic SQL query, YAML threshold validator, maintenance planner, and alert deduplicator lives in a typed, independently testable Python core (`src/`), exposed through both **4 thin `dry_run=True`-by-default Airflow DAGs (`dags/`)** and a **standalone DBA Incident-Triage CLI (`src/cli.py`)** ready for immediate terminal or cron triage.
 
 ## Architecture
 
 ```text
-Apache Airflow Scheduler
-  ├── mssql_health_check_dag (5m)            ──► SQL Server DMVs (LOCK_TIMEOUT 3000, DEADLOCK_PRIORITY LOW)
-  ├── mssql_memory_grant_report_dag (15m)    ──► Resource Semaphores & Pending Memory Grants
-  ├── mssql_index_maintenance_dag (weekly)   ──► Guarded ONLINE REBUILD (WAIT_AT_LOW_PRIORITY) / REORGANIZE
-  └── pg_health_and_vacuum_advisor_dag (10m) ──► PostgreSQL 16 Catalogs (Health, VACUUM, Invalid Indexes)
+Entrypoints (Scheduled Orchestration + On-Call Terminal Triage)
+  ├── Apache Airflow Scheduler
+  │     ├── mssql_health_check_dag (5m)            ──► SQL Server DMVs (LOCK_TIMEOUT 3000, DEADLOCK_PRIORITY LOW)
+  │     ├── mssql_memory_grant_report_dag (15m)    ──► Resource Semaphores & Pending Memory Grants
+  │     ├── mssql_index_maintenance_dag (weekly)   ──► Guarded ONLINE REBUILD (WAIT_AT_LOW_PRIORITY) / REORGANIZE
+  │     └── pg_health_and_vacuum_advisor_dag (10m) ──► PostgreSQL 16 Catalogs (Health, VACUUM, Invalid Indexes)
+  └── Standalone DBA Triage CLI (python -m src.cli)
+        ├── pg-health          (demo & live read-only tx + 5s statement_timeout)
+        ├── pg-vacuum-advisor  (dead-tuple VACUUM, REINDEX CONCURRENTLY & invalid-index DROP plans)
+        └── mssql-index-plan   (guarded ONLINE / WAIT_AT_LOW_PRIORITY SQL Server index planner)
                         │
                         ▼
         Decoupled Python Core (src/) + Validated config/thresholds.yaml
@@ -71,25 +78,33 @@ Apache Airflow Scheduler
 
 Engine-specific production pitfalls explicitly engineered out:
 
+- **Standalone read-only DBA Triage CLI (`src/cli.py`):** During an active production incident, engineers cannot wait to spin up an Airflow webserver. `pg-health`, `pg-vacuum-advisor`, and `mssql-index-plan` execute directly from the terminal in `--mode demo` or `--mode live` (sourcing DSNs from `--dsn-env`), enforcing `SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '5000ms'` and rolling back cleanly on exit.
 - **Zero-impact SQL Server monitoring:** Every diagnostic script prepends `SET DEADLOCK_PRIORITY LOW;` and `SET LOCK_TIMEOUT 3000;` so monitoring queries never win a deadlock against OLTP transactions or queue behind schema modifications. Recursive blocking resolution filters self-blocking sessions to surface true head blockers cleanly.
 - **SQL Server `ALLOW_PAGE_LOCKS = OFF` & `Sch-M` lock convoy protection:** Running `ALTER INDEX ... REORGANIZE` fails on indexes with `ALLOW_PAGE_LOCKS = OFF`; the planner automatically promotes those to `ONLINE = ON` rebuilds wrapped with `WAIT_AT_LOW_PRIORITY (MAX_DURATION = 1 MINUTES, ABORT_AFTER_WAIT = SELF)` to prevent schema-modification lock queues. Heaps (`index_id = 0`), disabled indexes, and small indexes (`< 1000` pages) are excluded, and identifiers are strictly bracket-escaped with control-character rejection.
 - **PostgreSQL invalid index safety:** A failed `CREATE INDEX CONCURRENTLY` leaves an `indisvalid = false` index. Blindly running `REINDEX INDEX CONCURRENTLY` on an invalid index is wrong—the advisor surfaces `NOT indisvalid` separately with `DROP INDEX CONCURRENTLY` (or manual constraint swap guidance) and restricts all maintenance to leaf relations (`relkind IN ('r', 'i')`, skipping partitioned parents `'p'`/`'I'`).
-- **Recovery-safe & NULL-safe PostgreSQL metrics:** Handles `pg_is_in_recovery()` cleanly when calculating replication WAL lag, excludes `pg_backend_pid()` and `superuser_reserved_connections` when computing connection saturation, and guards against divide-by-zero buffer cache hit ratios on cold databases.
-- **Fail-fast threshold validation & alert hygiene:** `src/config.py` rejects inverted warning/critical bounds at startup, and SHA-256 TTL deduplication prevents alert fatigue while immediately breaking suppression on severity escalation (`WARNING -> CRITICAL`).
+- **Recovery-safe & NULL-safe PostgreSQL metrics + TTL alert hygiene:** Handles `pg_is_in_recovery()` cleanly when calculating replication WAL lag, excludes `pg_backend_pid()` and `superuser_reserved_connections` when computing connection saturation, validates thresholds at startup, and breaks SHA-256 TTL alert suppression immediately on severity escalation (`WARNING -> CRITICAL`).
 
 ## Verification & Benchmarks
 
-- **35 / 35 `pytest` passing:** Covers healthy, degraded, and critical incident matrices for both SQL Server and PostgreSQL, Airflow DAG AST safety checks, `sqlglot` SQL verification, identifier injection defenses, and TTL alert escalation behavior.
-- **Live PostgreSQL 16 verification:** Executed `sql/postgres/instance_health_check.sql` and `sql/postgres/vacuum_reindex_advisor.sql` against a live PostgreSQL 16 container verifying zero runtime SQL errors and accurate leaf-relation / invalid-index detection.
+- **Live PostgreSQL `16.14` Bloat & Invalid-Index Verification Drill (`scripts/verify_live_pg_ops.py`):**
+  - Seeded real table bloat (**`34.62%` dead tuples / `11,250` dead rows**) and triggered a genuine **`indisvalid = false`** invalid index on live PostgreSQL `16.14`.
+  - Confirmed `python -m src.cli pg-vacuum-advisor --mode live` flagged both issues accurately with safe `VACUUM (ANALYZE)` and `DROP INDEX CONCURRENTLY` plans.
+  - Executed the emitted remediation commands and re-verified live: **`0.00%` dead tuples** and **`0` pending actions**.
+- **48 / 48 `pytest` passing:** Covers standalone CLI subcommands & exit codes, healthy/degraded/critical incident matrices for SQL Server and PostgreSQL, Airflow DAG AST safety checks, `sqlglot` SQL verification, identifier injection defenses, and TTL alert escalation behavior.
 
 ## Quickstart
 
 ```bash
-# 1. Run full pure-Python & AST test suite (35 tests, zero DB required)
+# 1. Run full pure-Python, CLI & AST test suite (48 pytest, zero DB required)
 python -m pip install -r requirements.txt
 python -m pytest -v
 
-# 2. Boot local PostgreSQL 16 + SQL Server 2022 demo stack
+# 2. Run Standalone DBA Incident-Triage CLI (offline demo or --mode live)
+python -m src.cli pg-health --mode demo --format markdown
+python -m src.cli pg-vacuum-advisor --mode demo --format markdown
+python -m src.cli mssql-index-plan --mode demo --format markdown
+
+# 3. Boot local PostgreSQL 16 + SQL Server 2022 demo stack
 cp .env.example .env
 docker compose up -d
 

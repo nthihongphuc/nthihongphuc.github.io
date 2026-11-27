@@ -1,0 +1,194 @@
+---
+// Clean monochrome + single-accent SVG architecture diagram adapting cleanly to light & dark CSS variables
+---
+
+<figure class="surface-card overflow-hidden p-4 sm:p-6">
+  <figcaption class="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <span class="font-mono text-xs font-semibold uppercase tracking-wider" style="color: var(--fg-muted);">
+      Public Engineering Ecosystem Architecture
+    </span>
+    <span class="font-mono text-[11px]" style="color: var(--fg-subtle);">
+      6 Clean-Room Repositories · Docker-Verified Drills · Zero Private Data
+    </span>
+  </figcaption>
+
+  <div class="overflow-x-auto">
+    <svg
+      viewBox="0 0 960 330"
+      role="img"
+      aria-label="Database Reliability Engineering, Real-Time CDC, Migration Parity, and Multi-DBMS Automation Ecosystem Diagram"
+      class="h-auto w-full min-w-[680px]"
+    >
+      <defs>
+        <marker
+          id="eco-arrow"
+          viewBox="0 0 10 10"
+          refX="8"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--fg-subtle)" />
+        </marker>
+      </defs>
+
+      <!-- Layer 1: OLTP & HA Core -->
+      <rect
+        x="12"
+        y="16"
+        width="290"
+        height="136"
+        rx="8"
+        fill="var(--bg-canvas)"
+        stroke="var(--border-default)"
+        stroke-width="1.25"
+      />
+      <text x="28" y="40" font-size="11" font-family="ui-monospace, monospace" font-weight="600" fill="var(--accent-fg)">
+        01 · OLTP HA, PITR &amp; SECURITY
+      </text>
+      <rect x="28" y="54" width="258" height="38" rx="5" fill="var(--bg-subtle)" stroke="var(--border-muted)" />
+      <text x="38" y="71" font-size="12" font-weight="600" fill="var(--fg-default)">
+        pg-ha-pitr-observability-lab
+      </text>
+      <text x="38" y="85" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        PG16 HA · PgBouncer · pgBackRest 6.82s RTO
+      </text>
+
+      <rect x="28" y="102" width="258" height="38" rx="5" fill="var(--bg-subtle)" stroke="var(--border-muted)" />
+      <text x="38" y="119" font-size="12" font-weight="600" fill="var(--fg-default)">
+        oracle-dba-security-tuning-lab
+      </text>
+      <text x="38" y="133" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        Oracle 23ai · VPD · DBMS_XPLAN · RMAN DR
+      </text>
+
+      <!-- Layer 2: Real-Time CDC & Analytics -->
+      <rect
+        x="336"
+        y="16"
+        width="292"
+        height="136"
+        rx="8"
+        fill="var(--bg-canvas)"
+        stroke="var(--border-default)"
+        stroke-width="1.25"
+      />
+      <text x="352" y="40" font-size="11" font-family="ui-monospace, monospace" font-weight="600" fill="var(--accent-fg)">
+        02 · DATAOPS &amp; STREAMING CDC
+      </text>
+      <rect x="352" y="54" width="260" height="86" rx="5" fill="var(--bg-subtle)" stroke="var(--border-muted)" />
+      <text x="362" y="72" font-size="12" font-weight="600" fill="var(--fg-default)">
+        dataops-cdc-platform-blueprint
+      </text>
+      <text x="362" y="90" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        sqlglot Linter (ZD001-006) + Liquibase
+      </text>
+      <text x="362" y="107" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        PG16 -> Debezium -> Redpanda -> ClickHouse
+      </text>
+      <text x="362" y="124" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--success-fg)">
+        42/42 dbt build · 0.0000 GMV drift
+      </text>
+
+      <!-- Layer 3: Observability & Operations -->
+      <rect
+        x="662"
+        y="16"
+        width="286"
+        height="136"
+        rx="8"
+        fill="var(--bg-canvas)"
+        stroke="var(--border-default)"
+        stroke-width="1.25"
+      />
+      <text x="678" y="40" font-size="11" font-family="ui-monospace, monospace" font-weight="600" fill="var(--accent-fg)">
+        03 · PROACTIVE DBRE AUTOMATION
+      </text>
+      <rect x="678" y="54" width="254" height="86" rx="5" fill="var(--bg-subtle)" stroke="var(--border-muted)" />
+      <text x="688" y="72" font-size="12" font-weight="600" fill="var(--fg-default)">
+        db-ops-automation-airflow
+      </text>
+      <text x="688" y="90" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        SQL Server Blocking / Memory / Online Ops
+      </text>
+      <text x="688" y="107" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        PostgreSQL Health / VACUUM / Invalid Index
+      </text>
+      <text x="688" y="124" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--success-fg)">
+        4 Airflow DAGs · TTL Dedup Alerting
+      </text>
+
+      <!-- Layer 4: Migration & Verification -->
+      <rect
+        x="12"
+        y="186"
+        width="616"
+        height="126"
+        rx="8"
+        fill="var(--bg-canvas)"
+        stroke="var(--border-default)"
+        stroke-width="1.25"
+      />
+      <text x="28" y="210" font-size="11" font-family="ui-monospace, monospace" font-weight="600" fill="var(--accent-fg)">
+        04 · ENTERPRISE MIGRATION PLANNING &amp; 5-LAYER PARITY AUDIT
+      </text>
+
+      <rect x="28" y="224" width="282" height="72" rx="5" fill="var(--bg-subtle)" stroke="var(--border-muted)" />
+      <text x="38" y="244" font-size="12" font-weight="600" fill="var(--fg-default)">
+        mssql-wave-migration-kit
+      </text>
+      <text x="38" y="262" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        Tarjan SCC Graph · DBA Approval Gate
+      </text>
+      <text x="38" y="279" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        AST-Verified dbatools 2.x Cutover Scripts
+      </text>
+
+      <rect x="330" y="224" width="282" height="72" rx="5" fill="var(--bg-subtle)" stroke="var(--border-muted)" />
+      <text x="340" y="244" font-size="12" font-weight="600" fill="var(--fg-default)">
+        mssql-to-pg-parity-kit
+      </text>
+      <text x="340" y="262" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        Immutable Snapshots · Canonical Matcher
+      </text>
+      <text x="340" y="279" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        5-Layer Drift Audit · 13 Read-Only Queries
+      </text>
+
+      <!-- Layer 5: Security & CI Verification Gate -->
+      <rect
+        x="662"
+        y="186"
+        width="286"
+        height="126"
+        rx="8"
+        fill="var(--bg-canvas)"
+        stroke="var(--border-default)"
+        stroke-width="1.25"
+      />
+      <text x="678" y="210" font-size="11" font-family="ui-monospace, monospace" font-weight="600" fill="var(--success-fg)">
+        VERIFIED QUALITY &amp; SECURITY GATES
+      </text>
+      <text x="678" y="236" font-size="11.5" font-family="ui-monospace, monospace" fill="var(--fg-default)">
+        209+ Automated pytest Checks
+      </text>
+      <text x="678" y="256" font-size="11.5" font-family="ui-monospace, monospace" fill="var(--fg-default)">
+        Live Docker Compose Drills
+      </text>
+      <text x="678" y="276" font-size="11.5" font-family="ui-monospace, monospace" fill="var(--fg-default)">
+        Pre-Push Strict Leak Guard
+      </text>
+      <text x="678" y="296" font-size="10.5" font-family="ui-monospace, monospace" fill="var(--fg-muted)">
+        0 Private IPs · 0 Hardcoded Secrets
+      </text>
+
+      <!-- Clean Connectors -->
+      <line x1="302" y1="84" x2="334" y2="84" stroke="var(--fg-subtle)" stroke-width="1.35" marker-end="url(#eco-arrow)" />
+      <line x1="628" y1="84" x2="660" y2="84" stroke="var(--fg-subtle)" stroke-width="1.35" marker-end="url(#eco-arrow)" />
+      <line x1="310" y1="260" x2="328" y2="260" stroke="var(--fg-subtle)" stroke-width="1.35" marker-end="url(#eco-arrow)" />
+      <line x1="628" y1="250" x2="660" y2="250" stroke="var(--fg-subtle)" stroke-width="1.35" marker-end="url(#eco-arrow)" />
+      <line x1="805" y1="152" x2="805" y2="184" stroke="var(--fg-subtle)" stroke-width="1.35" marker-end="url(#eco-arrow)" />
+    </svg>
+  </div>
+</figure>

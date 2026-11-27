@@ -1,0 +1,107 @@
+---
+title: "Real-Time Logical CDC: PostgreSQL 16 -> Debezium -> Redpanda -> ClickHouse + dbt"
+description: "How to eliminate intra-millisecond WAL race conditions, IEEE-754 financial drift, and ReplacingMergeTree merge lag in a sub-second PostgreSQL-to-ClickHouse CDC pipeline."
+pubDate: 2026-03-22
+readingTime: "9 min read"
+tags:
+  - "PostgreSQL"
+  - "ClickHouse"
+  - "CDC"
+  - "dbt"
+  - "DataOps"
+relatedRepo: "dataops-cdc-platform-blueprint"
+---
+
+Streaming transactional tables from PostgreSQL into ClickHouse is deceptively easy to demo and surprisingly easy to get subtly wrong in production. While engineering [`dataops-cdc-platform-blueprint`](/projects/dataops-cdc-platform-blueprint), four specific failure modes required deliberate architectural fixes to reach **sub-second live CDC latency** and **`0.0000` OLTP-to-OLAP GMV drift**.
+
+## 1. Least-Privilege Logical Replication Without Superuser
+
+Default tutorials often run Debezium using the PostgreSQL `postgres` superuser and allow `publication.autocreate.mode=filtered`. In production, giving an external Kafka Connect worker superuser privileges violates least-privilege boundaries.
+
+Instead, separate schema ownership from CDC capture:
+
+1. Liquibase migrations create the tables, set `REPLICA IDENTITY FULL` (so `UPDATE` and `DELETE` WAL records carry full before/after context cleanly), and pre-create an explicit publication:
+
+```sql
+ALTER TABLE retail.orders REPLICA IDENTITY FULL;
+CREATE PUBLICATION retail_cdc_pub FOR TABLE
+  retail.customers,
+  retail.products,
+  retail.orders,
+  retail.order_items;
+```
+
+2. Create a dedicated non-superuser role `debezium_cdc` with `LOGIN REPLICATION` and read-only `SELECT` grants on `retail.*`.
+3. Configure Debezium with `publication.autocreate.mode=disabled` and `plugin.name=pgoutput`.
+
+## 2. Unwrapping CDC Envelopes with Penny-Exact Decimals
+
+ClickHouse's native `Kafka` table engine ingests flat `JSONEachRow` streams cleanly when Debezium's `ExtractNewRecordState` SMT unwraps the nested `before`/`after` envelope:
+
+- `delete.handling.mode=rewrite` + `drop.tombstones=true`: converts deletes into regular rows flagged with `__deleted="true"` and `__op="d"` instead of null-payload Kafka tombstones that stall JSON parsers.
+- `add.fields=op,source.ts_ms,source.lsn`: injects both WAL operation type and the **PostgreSQL Log Sequence Number (LSN)**.
+- `decimal.handling.mode=string`: serializes `NUMERIC(12, 2)` as exact decimal strings rather than binary doubles, feeding ClickHouse `Decimal(12, 2)` columns with zero IEEE-754 rounding error.
+
+## 3. Solving Intra-Millisecond Ordering Races with LSN Bit-Shifting
+
+A classic CDC bug appears when an application runs two `UPDATE` statements on the same primary key inside a single transaction—or within the same millisecond. Both WAL events share the exact same `__source_ts_ms`. If your ClickHouse `ReplacingMergeTree(_version)` uses only the millisecond timestamp as `_version`, the winning row becomes non-deterministic.
+
+Equally dangerous: during initial snapshotting (`__op = 'r'`), snapshot rows may carry an LSN or timestamp that races with concurrent live WAL events (`c`, `u`, `d`).
+
+Our ClickHouse `MaterializedView` solves both deterministically:
+
+```sql
+-- Live WAL mutations ('c', 'u', 'd') get bit 62 set so they ALWAYS outrank
+-- initial snapshot rows ('r'), while PostgreSQL LSN breaks intra-ms ties.
+if(
+  __op = 'r',
+  toUInt64(coalesce(__source_lsn, __source_ts_ms, 0)),
+  bitShiftLeft(toUInt64(1), 62) + toUInt64(coalesce(__source_lsn, __source_ts_ms, 0))
+) AS _version
+```
+
+In our live verification harness (`scripts/verify_e2e_realtime_cdc.py`), we execute two sequential `UPDATE` statements on `order_id = 9002` inside a single PostgreSQL transaction (`$80 -> $85 SHIPPED`) and verify that ClickHouse deterministically surfaces `$85.00 SHIPPED` every time.
+
+## 4. Instant Consistency Over `ReplacingMergeTree` via `dbt-clickhouse`
+
+ClickHouse `ReplacingMergeTree(_version)` deduplicates rows asynchronously during background part merges. Querying the raw CDC table directly without `FINAL` (which can be expensive on huge tables) or window deduplication exposes stale versions and soft-deleted rows.
+
+In `dbt_project/models/staging/`, each staging view (`stg_orders`, `stg_customers`, `stg_products`, `stg_order_items`) enforces deterministic latest-state projection:
+
+```sql
+WITH ranked AS (
+  SELECT
+    *,
+    row_number() OVER (
+      PARTITION BY order_id
+      ORDER BY _version DESC, _ingested_at DESC
+    ) AS _rn
+  FROM {{ source('retail_cdc_raw', 'raw_orders') }}
+)
+SELECT
+  order_id,
+  customer_id,
+  status,
+  total_amount,
+  _ingested_at
+FROM ranked
+WHERE _rn = 1
+  AND _is_deleted = 0
+```
+
+Downstream `MergeTree()` serving marts (`mart_realtime_sales_hourly` and `mart_customer_ltv`) build on top of these views alongside **36 dbt data tests** and **4 source freshness checks**.
+
+## 5. Measured End-to-End Verification Results
+
+Across clean Docker Compose runs (`PostgreSQL 16`, `Debezium 2.7.3`, `Redpanda 24.2`, `ClickHouse 24.8`, `dbt-clickhouse 1.8.5`):
+
+| Stage | Measured Live Result |
+| :--- | :--- |
+| **Live CDC `INSERT`** | **`443.8 ms`** commit-to-ClickHouse visibility (warm run) |
+| **Live CDC `UPDATE`** | **`1,027.6 ms`** commit-to-ClickHouse visibility (warm run) |
+| **Live CDC `DELETE`** | **`558.1 ms`** (`_is_deleted = 1`, removed immediately from `stg_orders`) |
+| **`dbt-clickhouse build`** | **`42 / 42 PASS`** in **`1.11s`** (`0 WARN`, `0 ERROR`) |
+| **`dbt source freshness`** | **`4 / 4 PASS`** in **`0.27s`** |
+| **Live YAML Data Contracts** | `PG orders=9 == CH stg_orders=9`, **GMV `$4,100.95 == $4,100.95` (`0.0000` drift)** |
+
+Read the complete system breakdown in [`dataops-cdc-platform-blueprint`](/projects/dataops-cdc-platform-blueprint).

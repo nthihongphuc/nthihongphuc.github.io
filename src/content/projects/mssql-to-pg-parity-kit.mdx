@@ -1,0 +1,114 @@
+---
+title: "SQL Server to PostgreSQL 5-Layer Migration Parity & Audit Kit"
+repoName: "mssql-to-pg-parity-kit"
+tagline: "Immutable-snapshot 5-layer migration verification engine with canonical-token matching, exact-Decimal data parity, and sqlglot-verified read-only catalog queries."
+summary: "Audits Naming, Structure, Exact-Decimal Data, Routines, and Security across SQL Server and PostgreSQL offline from frozen read-only snapshots—eliminating repeated OLTP load and naive regex acronym noise."
+order: 3
+featured: true
+status: "Verified Live"
+engines:
+  - "SQL Server"
+  - "PostgreSQL"
+categories:
+  - "Migration"
+stack:
+  - "Python 3.11+"
+  - "SQL Server 2022"
+  - "PostgreSQL 16"
+  - "sqlglot"
+  - "PyYAML"
+testCount: 63
+githubUrl: "https://github.com/nthihongphuc/mssql-to-pg-parity-kit"
+ciBadgeUrl: "https://github.com/nthihongphuc/mssql-to-pg-parity-kit/actions/workflows/ci.yml/badge.svg"
+ciWorkflowUrl: "https://github.com/nthihongphuc/mssql-to-pg-parity-kit/actions/workflows/ci.yml"
+primaryMetric:
+  value: "5-Layer Parity · 63 pytest"
+  label: "13 sqlglot read-only catalog queries · Live PG16 migration_audit verified"
+verifiedMetrics:
+  - label: "Parity Verification Layers"
+    value: "5 Layers"
+    context: "Naming, Structure, Exact-Decimal Data, Routines, and Least-Privilege Security"
+  - label: "Read-Only Catalog Queries"
+    value: "13 AST-Guarded"
+    context: "MSSQL (tsql) & PostgreSQL catalog queries statically verified read-only via sqlglot"
+  - label: "Automated Test Suite"
+    value: "63 / 63 PASS"
+    context: "Naming collisions, type truncation, Decimal precision, AST guard & CLI E2E"
+  - label: "Audit Trail Verification"
+    value: "Live PG 16"
+    context: "Generated audit.sql executed transactionally into migration_audit views"
+quickstart:
+  - "pip install -r requirements.txt"
+  - "python -m src.cli validate --snapshot-dir fixtures/retail_demo_run"
+  - "python -m src.cli compare --snapshot-dir fixtures/retail_demo_run --out out/report.md --sql-out out/audit.sql"
+  - "pytest -v"
+---
+
+## Problem Statement
+
+Heterogeneous SQL Server -> PostgreSQL migrations routinely stumble during sign-off for two structural reasons:
+
+1. **Naive `PascalCase -> snake_case` regex conversion floods triage with false positives:** Inserting underscores before capital letters converts `SKUCode` to `s_k_u_code` and `OrderDateUTC` to `order_date_u_t_c`, masking real schema regressions under hundreds of false-negative naming alerts.
+2. **Iterative live-DB verification hurts OLTP and fails reproducibility:** Repeatedly running `COUNT(*)`, `SUM()`, and catalog scans against active production databases evicts buffer pool pages, drifts under ongoing CDC lag, and leaves no frozen audit artifact for cutover compliance.
+
+`mssql-to-pg-parity-kit` uses an **Immutable Snapshot** architecture: capture read-only metadata and aggregates once into frozen JSON artifacts, then run deterministic 5-layer verification offline as many times as needed.
+
+## Architecture
+
+```text
+[Single Read-Only Capture Window]
+  SQL Server 2022 (sql-src-01) ──(tsql DMVs)──► mssql/snapshot.json ──┐
+                                                                       ▼
+  PostgreSQL 16 (pg-target-01) ──(pg_catalog)─► pg/snapshot.json ────► 5-Layer Offline Engine
+                                                                       │
+  config/type_map.yaml + config/name_overrides.yaml ───────────────────┤
+                                                                       ▼
+        ┌──────────────────────────────────────────────────────────────┴───────────────────┐
+        ▼                                      ▼                                           ▼
+  Markdown Drift Report                PostgreSQL Audit SQL                      CI/CD Strict Gate
+   (out/report.md)                (migration_audit schema + views)                 (Exit 0 or 1)
+```
+
+### Five Parity Layers
+
+| Layer | Module | Verification Scope |
+| :--- | :--- | :--- |
+| **L1: Naming** | `src/comparators/naming.py` | Explicit overrides first -> `canon(name) = lower(strip_non_alnum(name))` -> zero-guess collision detection on both sides |
+| **L2: Structure** | `src/comparators/structure.py` | Tables, columns, `type_map.yaml` compatibility, length/precision/scale truncation, nullability, PK/FK/UNIQUE, secondary indexes |
+| **L3: Data** | `src/comparators/data.py` | Exact row counts, exact `Decimal` numeric `SUM`/`MIN`/`MAX`/NULL counts, table aggregate checksums |
+| **L4: Routines** | `src/comparators/routines.py` | Stored procedure & function inventory parity, documented `replaced_by_app` retirements, parameter count checks |
+| **L5: Security** | `src/comparators/security.py` | Principal-to-object DML/EXECUTE parity + PostgreSQL least-privilege guardrails (`PUBLIC`, `ALL PRIVILEGES`, `SUPERUSER`, `WITH GRANT OPTION`) |
+
+## Technical Trade-offs & Hardening Lessons
+
+- **Zero-Guess Collision Safety:** When two identifiers on either side normalize to the same canonical token (for example `OrderID` and `Order_ID` -> `orderid`), the engine **refuses to guess** and emits a `CRITICAL` `*_CANONICAL_COLLISION` failure until explicitly mapped in `config/name_overrides.yaml`.
+- **Dangling overrides never silently fall back:** If an override references a nonexistent target table or column, the engine emits `*_OVERRIDE_INVALID` and holds the source unmatched rather than silently auto-matching it elsewhere.
+- **Database catalog nuances handled cleanly:**
+  - SQL Server UTF-16 `NVARCHAR`/`NCHAR` lengths are converted accurately via `c.max_length / 2` while preserving `-1` for `(MAX)`, and row counts use `sys.dm_db_partition_stats` (`index_id IN (0, 1)`) for zero-scan extraction.
+  - PostgreSQL catalog queries include partitioned tables (`relkind IN ('r', 'p')`), exclude invalid/unready `CONCURRENTLY` indexes (`indisvalid AND indisready`), and distinguish key vs `INCLUDE` columns via `indnkeyatts`.
+- **Static read-only SQL enforcement:** All 13 catalog queries pass `validate_read_only_sql` via `sqlglot` AST traversal, rejecting stacked statements, mutating DML/DDL, PostgreSQL writable CTEs (`WITH ... DELETE/UPDATE`), `SELECT INTO`, and `FOR UPDATE` locks.
+
+## Verification & Benchmarks
+
+- **63 / 63 `pytest` passing:** Covers naming collisions, empty canonical tokens (`"___"`), `Decimal` precision checks, type truncation (`nvarchar(max) -> varchar(500)`, `decimal(18,2) -> numeric(12,2)`), 13 `sqlglot` AST query guards, and end-to-end CLI output.
+- **Live PostgreSQL 16 verification:** Generated `out/audit.sql` executed cleanly against live PostgreSQL 16 `migration_audit` schema and verified via `migration_audit.v_run_layer_summary`.
+
+Test the Layer 1 Canonical-Token Matcher interactively in [Interactive Labs](/labs#name-matcher).
+
+## Quickstart
+
+```bash
+pip install -r requirements.txt
+
+# 1. Validate immutable snapshot artifacts
+python -m src.cli validate --snapshot-dir fixtures/retail_demo_run
+
+# 2. Execute 5-layer parity comparison & generate Markdown + PG audit SQL
+python -m src.cli compare \
+  --snapshot-dir fixtures/retail_demo_run \
+  --out out/report.md \
+  --sql-out out/audit.sql
+
+# 3. Run full test suite (63 tests)
+pytest -v
+```

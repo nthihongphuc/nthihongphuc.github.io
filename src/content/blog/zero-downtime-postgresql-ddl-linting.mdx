@@ -1,0 +1,104 @@
+---
+title: "Zero-Downtime PostgreSQL DDL Linting: Locking Internals & CI Guardrails (ZD001–ZD006)"
+description: "Why lock queues—not just long DDL execution—cause PostgreSQL production outages, and how static linting enforces lock_timeout, CONCURRENTLY, NOT VALID, and safe SET NOT NULL gates."
+pubDate: 2026-04-02
+readingTime: "7 min read"
+tags:
+  - "PostgreSQL"
+  - "DataOps"
+  - "CI/CD"
+  - "Locking"
+relatedRepo: "dataops-cdc-platform-blueprint"
+---
+
+Most PostgreSQL migration incidents are **not** caused by a DDL statement that takes 10 minutes to execute. They are caused by a 2-millisecond `ALTER TABLE` waiting behind a 90-second analytical query—creating a **lock queue convoy** that blocks every `SELECT`, `INSERT`, and `UPDATE` in the application.
+
+To prevent lock outages before migrations reach production, [`dataops-cdc-platform-blueprint`](/projects/dataops-cdc-platform-blueprint) enforces six static zero-downtime rules (`ZD001`–`ZD006`) in CI—and you can test them interactively right now in [Interactive Labs](/labs#ddl-linter).
+
+## 1. Lock Queue Amplification (`ZD006`)
+
+PostgreSQL queues lock requests strictly in FIFO order to prevent writer starvation. Consider what happens when a migration runs `ALTER TABLE retail.orders ADD COLUMN ...;` without a `lock_timeout`:
+
+1. A long-running report holds `ACCESS SHARE` on `retail.orders` for 60 seconds.
+2. Your migration requests `ACCESS EXCLUSIVE` and enters the wait queue behind the report.
+3. Every incoming checkout `SELECT` (`ACCESS SHARE`) and `INSERT` (`ROW EXCLUSIVE`) conflicts with the **waiting** `ACCESS EXCLUSIVE` lock, so all application traffic piles up behind the migration until connection pools saturate.
+
+### The Fix: Always Bound Lock Acquisition
+
+```sql
+SET lock_timeout = '3s';
+```
+
+If the migration cannot acquire the brief metadata lock within 3 seconds, PostgreSQL aborts the migration cleanly instead of taking down OLTP traffic. Our linter (`ZD006`) rejects missing `SET lock_timeout`, zero values (`'0ms'`), and migrations executed after `RESET lock_timeout`.
+
+## 2. Non-Blocking Index Operations (`ZD001`)
+
+A plain `CREATE INDEX` acquires a `SHARE` lock on the table—blocking all writes (`INSERT`, `UPDATE`, `DELETE`) for the entire build duration. A plain `DROP INDEX` acquires `ACCESS EXCLUSIVE`.
+
+```sql
+-- Safe (must run outside an explicit BEGIN/COMMIT block, e.g. Liquibase runInTransaction:false)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_orders_customer_status
+  ON retail.orders (customer_id, status);
+
+DROP INDEX CONCURRENTLY IF EXISTS idx_orders_legacy;
+```
+
+> **Operational watch-out:** If `CREATE INDEX CONCURRENTLY` fails mid-build (for example on a unique violation or timeout), PostgreSQL leaves behind an **`INVALID`** index (`pg_index.indisvalid = false`) that still incurs write overhead without serving reads. That is why [`db-ops-automation-airflow`](/projects/db-ops-automation-airflow) explicitly monitors `NOT indisvalid` and recommends `DROP INDEX CONCURRENTLY` rather than blindly running `REINDEX INDEX CONCURRENTLY`.
+
+## 3. Avoiding Full Table Rewrites (`ZD002`)
+
+Changing a column's type (`ALTER TABLE orders ALTER COLUMN amount TYPE NUMERIC(14, 2)`) frequently forces PostgreSQL to rewrite every heap page and rebuild every index while holding `ACCESS EXCLUSIVE`.
+
+Instead of in-place rewrites, apply **Expand-and-Contract**:
+
+1. **Expand:** Add a new nullable column with the target type.
+2. **Dual-write & Backfill:** Update application code to write both columns and backfill historical rows in throttled batches.
+3. **Cutover & Contract:** Switch reads to the new column, then deprecate and drop the old column in a later release.
+
+## 4. Two-Phase Constraints with `NOT VALID` (`ZD003`)
+
+Adding a `CHECK` or `FOREIGN KEY` constraint directly validates every existing row while holding `ACCESS EXCLUSIVE` (`CHECK`) or `SHARE ROW EXCLUSIVE` (`FOREIGN KEY`).
+
+Splitting constraint enforcement into two statements eliminates blocking:
+
+```sql
+SET lock_timeout = '3s';
+
+-- Step 1: Metadata-only brief lock; immediately enforces rule on new/updated rows
+ALTER TABLE retail.orders
+  ADD CONSTRAINT chk_orders_positive
+  CHECK (total_amount >= 0) NOT VALID;
+
+-- Step 2: Scans existing rows under SHARE UPDATE EXCLUSIVE (reads & writes continue!)
+ALTER TABLE retail.orders
+  VALIDATE CONSTRAINT chk_orders_positive;
+```
+
+## 5. Zero-Downtime `SET NOT NULL` Gate (`ZD005`)
+
+Directly executing `ALTER TABLE retail.orders ALTER COLUMN customer_id SET NOT NULL;` triggers a full sequential table scan under `ACCESS EXCLUSIVE` to verify no `NULL` values exist.
+
+Since PostgreSQL 12, PostgreSQL skips the table scan completely if a **validated** `CHECK (customer_id IS NOT NULL)` constraint already exists on the table:
+
+```sql
+SET lock_timeout = '3s';
+
+ALTER TABLE retail.orders
+  ADD CONSTRAINT chk_orders_customer_nn
+  CHECK (customer_id IS NOT NULL) NOT VALID;
+
+ALTER TABLE retail.orders
+  VALIDATE CONSTRAINT chk_orders_customer_nn;
+
+-- Metadata-only instant catalog flip (zero full table scan!)
+ALTER TABLE retail.orders
+  ALTER COLUMN customer_id SET NOT NULL;
+```
+
+Our linter tracks constraint names across statements inside a migration script and permits `SET NOT NULL` only when preceded by both `ADD CONSTRAINT ... CHECK (col IS NOT NULL) NOT VALID` and `VALIDATE CONSTRAINT`.
+
+## 6. Guarding Destructive Drops (`ZD004`)
+
+`DROP TABLE` and `DROP COLUMN` break active application pods during rolling deployments and disrupt logical replication consumers. Rule `ZD004` fails CI unless an explicit `-- lint-ignore: ZD004` approval annotation documents that application references have already been removed.
+
+Try pasting your own PostgreSQL DDL into the browser-native [PostgreSQL Zero-Downtime DDL Linter](/labs#ddl-linter) to inspect lock levels and remediation steps live.

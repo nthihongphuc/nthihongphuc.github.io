@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://nthihongphuc.github.io/sitemap-index.xml

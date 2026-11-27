@@ -1,0 +1,43 @@
+---
+export interface Props {
+  label: string;
+  valueLabel: string;
+  detail?: string;
+  percentage: number;
+  tone?: 'accent' | 'success' | 'neutral';
+}
+
+const { label, valueLabel, detail, percentage, tone = 'accent' } = Astro.props;
+const clamped = Math.max(2, Math.min(100, Math.round(percentage)));
+
+const barColor =
+  tone === 'success'
+    ? 'var(--success-fg)'
+    : tone === 'neutral'
+      ? 'var(--fg-subtle)'
+      : 'var(--accent-fg)';
+---
+
+<div class="space-y-1.5">
+  <div class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+    <span class="font-medium" style="color: var(--fg-default);">{label}</span>
+    <span class="font-mono text-xs font-semibold" style="color: var(--fg-default);">
+      {valueLabel}
+    </span>
+  </div>
+  <div
+    class="h-2.5 w-full overflow-hidden rounded-full"
+    style="background-color: var(--bg-inset);"
+    role="progressbar"
+    aria-label={label}
+    aria-valuenow={clamped}
+    aria-valuemin={0}
+    aria-valuemax={100}
+  >
+    <div
+      class="h-full rounded-full transition-all"
+      style={`width: ${clamped}%; background-color: ${barColor};`}
+    ></div>
+  </div>
+  {detail && <p class="font-mono text-[11px]" style="color: var(--fg-muted);">{detail}</p>}
+</div>

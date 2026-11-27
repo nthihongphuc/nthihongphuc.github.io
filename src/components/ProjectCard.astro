@@ -1,0 +1,99 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { formatShortDate, getSyncedRepo } from '../lib/github';
+
+export interface Props {
+  project: CollectionEntry<'projects'>;
+}
+
+const { project } = Astro.props;
+const { data, id } = project;
+const synced = getSyncedRepo(data.repoName);
+const language = synced?.language ?? data.stack[0];
+const stars = synced?.stargazers_count ?? 0;
+const pushed = formatShortDate(synced?.pushed_at);
+---
+
+<article
+  class="surface-card flex flex-col justify-between p-5 transition-colors hover:border-[var(--accent-fg)]"
+  data-project-card
+  data-title={data.title.toLowerCase()}
+  data-repo={data.repoName.toLowerCase()}
+  data-summary={data.summary.toLowerCase()}
+  data-engines={data.engines.join('|').toLowerCase()}
+  data-categories={data.categories.join('|').toLowerCase()}
+  data-stack={data.stack.join('|').toLowerCase()}
+>
+  <div>
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <a
+        href={`/projects/${id}`}
+        class="font-mono text-xs font-semibold hover:underline"
+        style="color: var(--accent-fg);"
+      >
+        {data.repoName}
+      </a>
+      <span class="status-verified">
+        <span class="h-1.5 w-1.5 rounded-full" style="background-color: var(--success-fg);"></span>
+        {data.status}
+      </span>
+    </div>
+
+    <h3 class="mt-2.5 text-base font-semibold tracking-tight" style="color: var(--fg-default);">
+      <a href={`/projects/${id}`} class="hover:underline">
+        {data.title}
+      </a>
+    </h3>
+
+    <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+      {data.summary}
+    </p>
+
+    <div
+      class="mt-4 rounded-md border px-3 py-2"
+      style="background-color: var(--bg-canvas); border-color: var(--border-muted);"
+    >
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="font-mono text-sm font-semibold" style="color: var(--fg-default);">
+          {data.primaryMetric.value}
+        </span>
+        <span class="font-mono text-[11px]" style="color: var(--fg-subtle);">
+          {data.testCount} pytest
+        </span>
+      </div>
+      <p class="mt-0.5 text-xs" style="color: var(--fg-muted);">
+        {data.primaryMetric.label}
+      </p>
+    </div>
+
+    <div class="mt-3.5 flex flex-wrap gap-1.5">
+      {data.engines.map((engine) => <span class="tag-pill">{engine}</span>)}
+      {data.categories.slice(0, 2).map((cat) => <span class="tag-pill">{cat}</span>)}
+    </div>
+  </div>
+
+  <div
+    class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-3.5 text-xs"
+    style="border-color: var(--border-muted); color: var(--fg-muted);"
+  >
+    <div class="flex items-center gap-3 font-mono text-[11px]">
+      {language && <span>{language}</span>}
+      <span>★ {stars}</span>
+      <span>{pushed}</span>
+    </div>
+    <div class="flex items-center gap-3 font-medium">
+      <a href={`/projects/${id}`} style="color: var(--accent-fg);" class="hover:underline">
+        Case Study →
+      </a>
+      <a
+        href={data.githubUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        style="color: var(--fg-muted);"
+        class="hover:underline"
+      >
+        Source ↗
+      </a>
+    </div>
+  </div>
+</article>

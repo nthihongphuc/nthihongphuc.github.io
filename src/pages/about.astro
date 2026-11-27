@@ -1,0 +1,209 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const stackLayers = [
+  {
+    layer: '01 · OLTP & RDBMS',
+    focus: 'Transactional core reliability, locking internals, query plans & security',
+    items: [
+      'PostgreSQL 16 (Streaming Replication, pg_rewind, Logical Decoding, Lock Internals)',
+      'Microsoft SQL Server 2019/2022 (DMVs, Query Store, Log Shipping, dbatools 2.x)',
+      'Oracle 23ai / 19c (Multitenant PDB, DBMS_ASSERT, Static VPD, Unified Audit, DBMS_XPLAN, RMAN)',
+      'Schema Normalization, Indexing Strategy, Concurrency & Deadlock Prevention',
+    ],
+  },
+  {
+    layer: '02 · OLAP & Streaming',
+    focus: 'Sub-second transactional CDC into columnar analytical serving layers',
+    items: [
+      'ClickHouse 24.8 (Kafka Engine, MaterializedView, ReplacingMergeTree, Decimal Precision)',
+      'Debezium 2.7 (pgoutput, ExtractNewRecordState SMT, LSN Ordering)',
+      'Redpanda / Apache Kafka Event Backbone',
+      'dbt-clickhouse (Staging Deduplication, Serving Marts, Source Freshness & Data Tests)',
+    ],
+  },
+  {
+    layer: '03 · HA & Observability',
+    focus: 'Verified disaster recovery, connection resilience, and low-noise SRE telemetry',
+    items: [
+      'PgBouncer 1.23 (Transaction Pooling, SCRAM-SHA-256, Over-Subscription Protection)',
+      'pgBackRest (Full/Incremental Backups, Continuous WAL Archiving, Microsecond PITR)',
+      'Prometheus, Alertmanager & Grafana (Custom SQL Exporters, PromQL Alerts, Routing/Inhibition)',
+      'RMAN Level 0/1 Compressed Backups & PDB Point-in-Time Recovery Runbooks',
+    ],
+  },
+  {
+    layer: '04 · DataOps & Automation',
+    focus: 'Guarded migrations, static SQL safety analysis, and testable ops pipelines',
+    items: [
+      'Python 3.11+ (Typed Evaluators, sqlglot AST Inspection, CLI Engineering, pytest)',
+      'Apache Airflow 2.x (Thin Orchestration DAGs, Dry-Run First Maintenance, TTL Alert Dedup)',
+      'Liquibase & Zero-Downtime PostgreSQL DDL CI/CD Guardrails (ZD001–ZD006)',
+      'YAML Data Contracts, Immutable Migration Snapshots & Pre-Push Security Leak Guards',
+    ],
+  },
+];
+
+const principles = [
+  {
+    title: 'Restore-First Reliability',
+    body: 'A backup that has not been restored into an isolated instance with business-level checksums is an unverified assumption. Every HA and DR workflow targets explicit RTO and RPO proof.',
+  },
+  {
+    title: 'Read-Only Discovery, Human-Approved Cutover',
+    body: 'Migration planners and parity auditors should never mutate live production databases. Capture immutable read-only snapshots once, analyze dependencies offline, and require explicit DBA sign-off before execution.',
+  },
+  {
+    title: 'Zero-Guess Safety Over Silent Fallbacks',
+    body: 'Whether detecting canonical identifier collisions, blocking DDL without lock_timeout, or guarding invalid concurrent indexes, tooling should fail loudly with actionable remediation instead of guessing.',
+  },
+  {
+    title: 'Clean-Room Public Hygiene',
+    body: 'Day-to-day enterprise production systems remain strictly confidential inside private company repositories. All public artifacts are built from scratch with synthetic schemas and verified by automated pre-push leak guards.',
+  },
+];
+---
+
+<BaseLayout
+  title="About & Technical Stack"
+  description="Engineering background, 4-layer database & data platform stack matrix, and operating principles of Nguyễn Thị Hồng Phúc."
+>
+  <section class="border-b py-12" style="border-color: var(--border-muted);">
+    <div class="mx-auto max-w-4xl px-4 sm:px-6">
+      <p class="font-mono text-xs font-semibold uppercase tracking-wider" style="color: var(--accent-fg);">
+        Engineering Profile
+      </p>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight" style="color: var(--fg-default);">
+        About Nguyễn Thị Hồng Phúc
+      </h1>
+      <p class="mt-4 text-base leading-relaxed" style="color: var(--fg-muted);">
+        I am a <strong>Database Administrator</strong> and{' '}
+        <strong>DataOps / Data Platform Engineer</strong> based in Ho Chi Minh City, Vietnam. My work
+        focuses on keeping business-critical relational databases fast, secure, recoverable, and
+        observable—while bridging OLTP engines cleanly into modern real-time analytical platforms.
+      </p>
+
+      <blockquote
+        class="mt-6 rounded-r-md border-l-3 px-4 py-3 text-sm leading-relaxed"
+        style="border-color: var(--accent-fg); background-color: var(--bg-subtle); color: var(--fg-muted);"
+      >
+        <strong style="color: var(--fg-default);">Confidentiality Note:</strong> Most of my
+        day-to-day enterprise production engineering lives in private company repositories. Every
+        repository showcased on this site is an original, clean-room engineering lab or utility
+        built around real operational problems across SQL Server, PostgreSQL, Oracle, and ClickHouse
+        with synthetic datasets and strict zero-leak verification.
+      </blockquote>
+    </div>
+  </section>
+
+  <!-- 4-Layer Technical Stack Matrix -->
+  <section class="py-12">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="mb-6">
+        <h2 class="text-2xl font-bold tracking-tight" style="color: var(--fg-default);">
+          Four-Layer Technical Stack Matrix
+        </h2>
+        <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+          Core engines, protocols, and engineering tooling represented across the verified public repositories.
+        </p>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2">
+        {
+          stackLayers.map((group) => (
+            <div class="surface-card p-5">
+              <p class="font-mono text-xs font-semibold uppercase tracking-wider" style="color: var(--accent-fg);">
+                {group.layer}
+              </p>
+              <p class="mt-1.5 text-sm font-medium" style="color: var(--fg-default);">
+                {group.focus}
+              </p>
+              <ul class="mt-4 space-y-2 text-sm" style="color: var(--fg-muted);">
+                {group.items.map((item) => (
+                  <li class="flex items-start gap-2">
+                    <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full" style="background-color: var(--accent-fg);"></span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Core Operating Principles -->
+  <section
+    class="border-y py-12"
+    style="border-color: var(--border-muted); background-color: var(--bg-subtle);"
+  >
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <h2 class="text-2xl font-bold tracking-tight" style="color: var(--fg-default);">
+        Core Operating Principles
+      </h2>
+      <div class="mt-6 grid gap-4 md:grid-cols-2">
+        {
+          principles.map((p) => (
+            <div class="surface-canvas p-5">
+              <h3 class="text-base font-semibold" style="color: var(--fg-default);">
+                {p.title}
+              </h3>
+              <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+                {p.body}
+              </p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Contact -->
+  <section class="py-12">
+    <div class="mx-auto max-w-4xl px-4 sm:px-6">
+      <div class="surface-card p-6">
+        <h2 class="text-xl font-bold tracking-tight" style="color: var(--fg-default);">
+          Contact &amp; Public Profiles
+        </h2>
+        <p class="mt-2 text-sm" style="color: var(--fg-muted);">
+          Open to technical discussions on database reliability, large-scale RDBMS migrations,
+          PostgreSQL/SQL Server/Oracle internals, and real-time CDC architecture.
+        </p>
+        <div class="mt-5 grid gap-3 sm:grid-cols-3">
+          <a
+            href="mailto:nthphuc0503@gmail.com"
+            class="surface-canvas p-3.5 transition-colors hover:border-[var(--accent-fg)]"
+          >
+            <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">Email</p>
+            <p class="mt-1 font-mono text-xs font-semibold" style="color: var(--accent-fg);">
+              nthphuc0503@gmail.com
+            </p>
+          </a>
+          <a
+            href="https://www.linkedin.com/in/nthphuc/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="surface-canvas p-3.5 transition-colors hover:border-[var(--accent-fg)]"
+          >
+            <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">LinkedIn</p>
+            <p class="mt-1 font-mono text-xs font-semibold" style="color: var(--accent-fg);">
+              linkedin.com/in/nthphuc ↗
+            </p>
+          </a>
+          <a
+            href="https://github.com/nthihongphuc"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="surface-canvas p-3.5 transition-colors hover:border-[var(--accent-fg)]"
+          >
+            <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">GitHub</p>
+            <p class="mt-1 font-mono text-xs font-semibold" style="color: var(--accent-fg);">
+              github.com/nthihongphuc ↗
+            </p>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

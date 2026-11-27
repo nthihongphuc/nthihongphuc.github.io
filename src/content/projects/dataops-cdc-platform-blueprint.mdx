@@ -1,0 +1,124 @@
+---
+title: "DataOps & Real-Time CDC Platform Blueprint"
+repoName: "dataops-cdc-platform-blueprint"
+tagline: "End-to-end PostgreSQL zero-downtime DDL CI/CD, Debezium + Redpanda -> ClickHouse real-time CDC, dbt-clickhouse marts, and live YAML data contracts."
+summary: "Four-pillar DataOps platform combining a sqlglot AST zero-downtime linter (ZD001-ZD006), Liquibase, sub-second logical CDC with deterministic LSN ordering, 42/42 dbt-clickhouse build, and 0.0000 OLTP-to-OLAP GMV parity."
+order: 2
+featured: true
+status: "Verified Live"
+engines:
+  - "PostgreSQL"
+  - "ClickHouse"
+categories:
+  - "DataOps"
+stack:
+  - "PostgreSQL 16"
+  - "Debezium 2.7"
+  - "Redpanda 24.2"
+  - "ClickHouse 24.8"
+  - "dbt-clickhouse 1.8"
+  - "Liquibase 4.29"
+  - "sqlglot"
+testCount: 35
+githubUrl: "https://github.com/nthihongphuc/dataops-cdc-platform-blueprint"
+ciBadgeUrl: "https://github.com/nthihongphuc/dataops-cdc-platform-blueprint/actions/workflows/dataops-ci.yml/badge.svg"
+ciWorkflowUrl: "https://github.com/nthihongphuc/dataops-cdc-platform-blueprint/actions/workflows/dataops-ci.yml"
+primaryMetric:
+  value: "443.8ms CDC · 0.0000 GMV Drift"
+  label: "42/42 dbt-clickhouse build (1.11s) · 4/4 source freshness (0.27s)"
+verifiedMetrics:
+  - label: "Live CDC INSERT Latency"
+    value: "443.8 ms"
+    context: "LSN-fenced PG commit to ClickHouse visibility (warm run); UPDATE 1,027.6ms; DELETE 558.1ms"
+  - label: "dbt-clickhouse Build"
+    value: "42 / 42 PASS"
+    context: "4 staging views + 2 MergeTree marts + 36 tests in 1.11s; 4/4 freshness in 0.27s"
+  - label: "OLTP <-> OLAP GMV Parity"
+    value: "$4,100.95 == $4,100.95"
+    context: "Exact Decimal(12,2) reconciliation (0.0000 drift, 9 active orders on both sides)"
+  - label: "Zero-Downtime DDL Linter"
+    value: "ZD001 – ZD006"
+    context: "sqlglot PostgreSQL AST linter passing 4 changesets (30 statements, 0 findings)"
+quickstart:
+  - "cp .env.example .env"
+  - "docker compose -p dataops_cdc up -d"
+  - "docker compose -p dataops_cdc --profile tools build dbt"
+  - "python -m src.linter.zero_downtime_linter migrations/changesets/"
+  - "python scripts/verify_e2e_realtime_cdc.py"
+---
+
+## Problem Statement
+
+Modern OLTP-to-OLAP pipelines break at the boundaries between teams:
+
+1. **Schema changes break live traffic and downstream CDC:** Unreviewed `CREATE INDEX` or `ALTER COLUMN TYPE` statements lock OLTP writers, while uncoordinated drops corrupt Kafka/ClickHouse ingestion.
+2. **Event ordering races in analytical sinks:** ClickHouse `ReplacingMergeTree` deduplicates asynchronously during background merges, and millisecond timestamps alone cannot distinguish two `UPDATE` statements committed inside the same millisecond.
+3. **Silent numeric drift:** Floating-point serialization introduces penny rounding errors between transactional revenue and BI serving marts.
+
+`dataops-cdc-platform-blueprint` integrates all four layers—Database CI/CD, Logical CDC, `dbt-clickhouse` transformations, and live YAML Data Contracts—into a single verified pipeline.
+
+## Architecture
+
+```text
+[Pillar 1: DataOps CI/CD]
+  sqlglot Zero-Downtime Linter (ZD001-ZD006) ──► Liquibase 4.29 (001..004 + lock_timeout)
+                                                              │
+                                                              ▼
+[Pillar 2: Real-Time Logical CDC]
+  PostgreSQL 16 (wal_level=logical, REPLICA IDENTITY FULL, retail_cdc_pub)
+        │  pgoutput (non-superuser debezium_cdc role)
+        ▼
+  Debezium Connect 2.7.3 (ExtractNewRecordState + decimal.handling.mode=string)
+        │  Flat JSONEachRow
+        ▼
+  Redpanda 24.2 ──► ClickHouse 24.8 (Kafka Engine -> MV -> ReplacingMergeTree(_version))
+                                                              │
+[Pillar 3: Analytics Engineering]                             ▼
+  dbt-clickhouse 1.8 (4 Staging Views w/ row_number() dedup + 2 Serving Marts + 36 Tests)
+                                                              │
+[Pillar 4: Live Data Contracts]                               ▼
+  YAML Contract Validator (Schema types, freshness SLA, uniqueness, OLTP <-> OLAP GMV Parity)
+```
+
+## Technical Trade-offs & Hardening Lessons
+
+- **Deterministic intra-millisecond WAL ordering:** Using `source.ts_ms` alone fails when two `UPDATE` statements modify the same order inside one PostgreSQL transaction. Computing `_version = bitShiftLeft(toUInt64(1), 62) + coalesce(__source_lsn, __source_ts_ms)` for live WAL events (`c`/`u`/`d`) versus raw LSN for snapshot rows (`r`) guarantees live mutations strictly outrank snapshot rows and preserves exact LSN order—verified by a live same-millisecond double-`UPDATE` drill (`$80 -> $85 SHIPPED` deterministically wins).
+- **Immediate deduplication without waiting for merges:** Staging views (`stg_orders`, `stg_customers`, `stg_products`, `stg_order_items`) apply `row_number() OVER (PARTITION BY <pk> ORDER BY _version DESC, _ingested_at DESC) = 1` filtered by `_is_deleted = 0`, giving instant read-your-writes consistency for `INSERT`, `UPDATE`, and `DELETE`.
+- **Penny-exact currency precision:** Configuring Debezium with `decimal.handling.mode=string` and ingesting into ClickHouse `Decimal(12, 2)` prevents IEEE-754 float drift.
+- **Least-privilege logical replication:** Liquibase pre-creates `retail_cdc_pub` so Debezium connects as non-superuser `debezium_cdc` (`LOGIN REPLICATION` + `SELECT` only) with `publication.autocreate.mode=disabled`.
+
+## Verification & Benchmarks
+
+Measured live across back-to-back runs of `python scripts/verify_e2e_realtime_cdc.py`:
+
+| Verification Gate | Measured Live Result | Status |
+| :--- | :--- | :---: |
+| **Zero-Downtime DDL Linter** | `4 files \| 30 statements \| 0 findings` (`ZD001`–`ZD006`) | PASS |
+| **Live CDC `INSERT` Latency** | **`443.8 ms`** (warm run, LSN-fenced commit to ClickHouse) | PASS |
+| **Live CDC `UPDATE` Latency** | **`1,027.6 ms`** (warm run, `$199.95 PENDING -> $249.95 PAID`) | PASS |
+| **Same-ms Double `UPDATE`** | Deterministic LSN tie-break (`$85.00 SHIPPED` wins) | PASS |
+| **Live CDC `DELETE` Latency** | **`558.1 ms`** (`_op='d'`, `_is_deleted=1`, hidden from `stg_orders`) | PASS |
+| **`dbt-clickhouse` Build** | **`42 / 42 PASS`** (`1.11s` / `1.18s`), **0 WARN / 0 ERROR** | PASS |
+| **`dbt` Source Freshness** | **`4 / 4 sources PASS`** (`0.27s`) | PASS |
+| **Live Data Contracts Parity** | `PG orders=9 == CH stg_orders=9`, **GMV `$4,100.95 == $4,100.95` (`0.0000` drift)** | PASS |
+| **Automated Unit & Hygiene Suite** | **35 / 35 `pytest` PASS** | PASS |
+
+Try the browser-native TypeScript port of the `ZD001–ZD006` DDL Linter directly in [Interactive Labs](/labs#ddl-linter).
+
+## Quickstart
+
+```bash
+cp .env.example .env
+docker compose -p dataops_cdc up -d
+docker compose -p dataops_cdc --profile tools build dbt
+
+# 1. Lint PostgreSQL migrations
+python -m src.linter.zero_downtime_linter migrations/changesets/
+
+# 2. Execute end-to-end CDC latency, dbt build & live Data Contract reconciliation
+python scripts/verify_e2e_realtime_cdc.py
+
+# 3. Unit tests & clean teardown
+python -m pytest -v
+docker compose -p dataops_cdc --profile tools down -v --remove-orphans
+```

@@ -1,0 +1,128 @@
+{
+  "owner": "nthihongphuc",
+  "synced_at": "2026-11-27T18:28:52.190Z",
+  "source": "github-api",
+  "count": 6,
+  "repos": [
+    {
+      "name": "oracle-dba-security-tuning-lab",
+      "description": "Containerized Oracle 23ai DBA lab covering RBAC/VPD/Unified Auditing, OLTP concurrency tuning, and RMAN DR",
+      "html_url": "https://github.com/nthihongphuc/oracle-dba-security-tuning-lab",
+      "language": "PLSQL",
+      "topics": [
+        "database-security",
+        "dba",
+        "docker",
+        "oracle",
+        "oracle-database",
+        "performance-tuning",
+        "rman"
+      ],
+      "stargazers_count": 0,
+      "forks_count": 0,
+      "pushed_at": "2026-11-27T18:27:31Z",
+      "default_branch": "main"
+    },
+    {
+      "name": "pg-ha-pitr-observability-lab",
+      "description": "PostgreSQL 16 HA Streaming Replication, PgBouncer, pgBackRest PITR drills, and Prometheus/Grafana SRE observability lab",
+      "html_url": "https://github.com/nthihongphuc/pg-ha-pitr-observability-lab",
+      "language": "Shell",
+      "topics": [
+        "dba",
+        "docker",
+        "grafana",
+        "high-availability",
+        "pgbackrest",
+        "pgbouncer",
+        "pitr",
+        "postgresql",
+        "prometheus",
+        "sre"
+      ],
+      "stargazers_count": 0,
+      "forks_count": 0,
+      "pushed_at": "2026-11-27T18:25:48Z",
+      "default_branch": "main"
+    },
+    {
+      "name": "mssql-to-pg-parity-kit",
+      "description": "Immutable-snapshot SQL Server to PostgreSQL migration parity and audit framework",
+      "html_url": "https://github.com/nthihongphuc/mssql-to-pg-parity-kit",
+      "language": "Python",
+      "topics": [
+        "data-validation",
+        "database-migration",
+        "dba",
+        "docker",
+        "postgresql",
+        "python",
+        "sql-server"
+      ],
+      "stargazers_count": 0,
+      "forks_count": 0,
+      "pushed_at": "2026-11-27T18:24:39Z",
+      "default_branch": "main"
+    },
+    {
+      "name": "mssql-wave-migration-kit",
+      "description": "Read-only SQL Server dependency analyzer, gated wave planner, and dbatools script generator",
+      "html_url": "https://github.com/nthihongphuc/mssql-wave-migration-kit",
+      "language": "Python",
+      "topics": [
+        "automation",
+        "database-migration",
+        "dba",
+        "dbatools",
+        "powershell",
+        "python",
+        "sql-server"
+      ],
+      "stargazers_count": 0,
+      "forks_count": 0,
+      "pushed_at": "2026-11-27T18:20:39Z",
+      "default_branch": "main"
+    },
+    {
+      "name": "dataops-cdc-platform-blueprint",
+      "description": "Zero-downtime Liquibase CI/CD, real-time CDC (PostgreSQL -> Debezium -> Redpanda -> ClickHouse), dbt-clickhouse, and YAML Data Contracts",
+      "html_url": "https://github.com/nthihongphuc/dataops-cdc-platform-blueprint",
+      "language": "Python",
+      "topics": [
+        "cdc",
+        "clickhouse",
+        "data-contracts",
+        "data-platform",
+        "dataops",
+        "dbt",
+        "debezium",
+        "docker",
+        "liquibase",
+        "postgresql"
+      ],
+      "stargazers_count": 0,
+      "forks_count": 0,
+      "pushed_at": "2026-11-27T12:03:03Z",
+      "default_branch": "main"
+    },
+    {
+      "name": "db-ops-automation-airflow",
+      "description": "Automated SQL Server and PostgreSQL health monitoring, memory diagnostics, and maintenance with Apache Airflow",
+      "html_url": "https://github.com/nthihongphuc/db-ops-automation-airflow",
+      "language": "Python",
+      "topics": [
+        "apache-airflow",
+        "database-monitoring",
+        "dba",
+        "performance-tuning",
+        "postgresql",
+        "python",
+        "sql-server"
+      ],
+      "stargazers_count": 0,
+      "forks_count": 0,
+      "pushed_at": "2026-11-27T12:02:56Z",
+      "default_branch": "main"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+---
+import { formatShortDate, githubSnapshot } from '../lib/github';
+
+const syncedDate = formatShortDate(githubSnapshot.synced_at);
+---
+
+<footer
+  class="mt-20 border-t py-10"
+  style="border-color: var(--border-muted); background-color: var(--bg-subtle);"
+>
+  <div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 sm:px-6 md:flex-row md:items-center md:justify-between">
+    <div class="space-y-1.5">
+      <p class="text-sm font-semibold" style="color: var(--fg-default);">
+        Nguyễn Thị Hồng Phúc
+      </p>
+      <p class="text-xs" style="color: var(--fg-muted);">
+        Database Administrator · DataOps &amp; Data Platform Engineer · Ho Chi Minh City, Vietnam
+      </p>
+      <p class="font-mono text-[11px]" style="color: var(--fg-subtle);">
+        Public GitHub metadata synced: {syncedDate} ({githubSnapshot.count} active labs) · Built with Astro 5
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium" style="color: var(--fg-muted);">
+      <a href="/projects" class="hover:underline">Projects</a>
+      <a href="/labs" class="hover:underline">Interactive Labs</a>
+      <a href="/benchmarks" class="hover:underline">Benchmarks</a>
+      <a href="/blog" class="hover:underline">Research</a>
+      <a href="/roadmap" class="hover:underline">Roadmap</a>
+      <span aria-hidden="true" style="color: var(--border-default);">|</span>
+      <a
+        href="https://github.com/nthihongphuc"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="hover:underline"
+      >
+        GitHub
+      </a>
+      <a
+        href="https://www.linkedin.com/in/nthphuc/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="hover:underline"
+      >
+        LinkedIn
+      </a>
+      <a href="mailto:nthphuc0503@gmail.com" class="hover:underline">Email</a>
+    </div>
+  </div>
+</footer>

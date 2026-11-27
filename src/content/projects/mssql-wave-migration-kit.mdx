@@ -1,0 +1,114 @@
+---
+title: "SQL Server Phased Wave Migration Planner & dbatools Generator"
+repoName: "mssql-wave-migration-kit"
+tagline: "Read-only cross-database dependency analyzer (Tarjan SCC), human-approved wave planning, and AST-verified dbatools 2.x PowerShell cutover script generator."
+summary: "Enforces a strict collect -> analyze -> approve -> generate -> dry-run -> cutover workflow for SQL Server 2019 -> 2022 upgrades with Tarjan SCC cycle detection, split-brain job prevention, and 0 PowerShell AST errors."
+order: 4
+featured: true
+status: "CI Verified"
+engines:
+  - "SQL Server"
+categories:
+  - "Migration"
+stack:
+  - "SQL Server 2019 -> 2022"
+  - "Python 3.11+"
+  - "dbatools 2.x"
+  - "PowerShell AST"
+  - "PyYAML"
+testCount: 27
+githubUrl: "https://github.com/nthihongphuc/mssql-wave-migration-kit"
+ciBadgeUrl: "https://github.com/nthihongphuc/mssql-wave-migration-kit/actions/workflows/ci.yml/badge.svg"
+ciWorkflowUrl: "https://github.com/nthihongphuc/mssql-wave-migration-kit/actions/workflows/ci.yml"
+primaryMetric:
+  value: "0 PS AST Errors · 27 pytest"
+  label: "Tarjan SCC dependency graph · DBA-approved waves.yml · dbatools 2.x generator"
+verifiedMetrics:
+  - label: "Dependency Cycle Detection"
+    value: "Tarjan SCC"
+    context: "Directed graph across sys.sql_expression_dependencies, synonyms & multi-DB Agent jobs"
+  - label: "Generated PowerShell Safety"
+    value: "0 AST Errors"
+    context: "6 generated .ps1 scripts verified by real PowerShell parser + quote-injection tests"
+  - label: "Approval & Split Gate"
+    value: "Strict Boolean"
+    context: "Rejects unapproved waves.yml and unacknowledged cross-DB wave splits"
+  - label: "Automated Test Suite"
+    value: "27 / 27 PASS"
+    context: "Graph/SCC, approval gates, read-only SQL guard, and output safety verification"
+quickstart:
+  - "pip install -r requirements.txt"
+  - "python -m src.cli plan --inventory fixtures/sql-src-01/inventory.json --target sql-dst-01.corp.example --backup-share '\\\\nas-backup-01.corp.example\\sql_migrations\\sql-src-01' --output output/waves.draft.yml"
+  - "python -m src.cli validate --inventory fixtures/sql-src-01/inventory.json --waves config/waves.example.yml"
+  - "python -m src.cli generate --inventory fixtures/sql-src-01/inventory.json --waves config/waves.example.yml --output-dir output/scripts"
+  - "pytest -v"
+---
+
+## Problem Statement
+
+Upgrading multi-database SQL Server instances (such as SQL Server 2019 to 2022) via ad-hoc all-in-one scripts carries high operational risk:
+
+1. **Hidden cross-database coupling:** Splitting databases linked by cross-DB views, stored procedures, `sys.synonyms`, or multi-DB SQL Agent jobs across different cutover nights breaks production immediately.
+2. **Split-brain SQL Agent jobs:** Copying jobs enabled on the destination while the source instance is still live causes duplicate billing/ETL executions.
+3. **Recovery-model surprises:** Attempting a tail-log backup (`BACKUP LOG ... WITH NORECOVERY`) on a `SIMPLE` recovery database fails mid-cutover.
+4. **Immediate compatibility-level regressions:** Jumping database compatibility level on cutover night makes it impossible to isolate hardware/engine issues from Cardinality Estimator plan changes.
+
+`mssql-wave-migration-kit` replaces opaque scripts with a reviewable, Git-auditable **collect -> analyze -> DBA-approve -> generate -> `-WhatIf` dry-run -> cutover** pipeline.
+
+## Architecture
+
+```text
+1. Read-Only Discovery (ApplicationIntent=ReadOnly + static SQL guard)
+        │  inventory.json
+        ▼
+2. Cross-DB Dependency Graph (src/deps.py: Weakly Connected Components + Tarjan SCC)
+        │  Mermaid Graph + Draft Wave Plan (approved: false)
+        ▼
+3. Human DBA Review & Approval Gate (config/waves.yml: approved: true + approved_by)
+        │  Blocks wave splits unless acknowledged_splits specifies reason + mitigation
+        ▼
+4. Safe dbatools 2.x PowerShell Generator (01_security_logins .. 05_finalize_verify)
+        │  Set-StrictMode, -WhatIf, Start-Transcript, 0 PS AST errors
+        ▼
+5. Phased Execution Runbook (Seed [default] -> LogSync -> Cutover -> Finalize)
+```
+
+## Technical Trade-offs & Hardening Lessons
+
+- **Safe default phase (`-Phase Seed`):** Running `03_wave_<N>_databases.ps1` without arguments only executes online pre-seeding (`Backup-DbaDatabase -Checksum -Verify` + `Restore-DbaDatabase -NoRecovery`). Freezing production requires explicitly passing `-Phase Cutover` with confirmation.
+- **Automatic `SIMPLE` recovery handling:** `log_shipping` waves inspect each database's recovery model—routing `FULL` databases through `SET SINGLE_USER WITH ROLLBACK IMMEDIATE` + `BACKUP LOG ... WITH NORECOVERY` + `RESTORE VERIFYONLY`, while safely routing `SIMPLE` databases through `SET READ_ONLY` + final Differential backup.
+- **No split-brain Agent jobs:** `04_agent_jobs.ps1` migrates prerequisites (`Copy-DbaAgentOperator`, `Copy-DbaAgentJobCategory`, `Copy-DbaAgentSchedule`) first, copies jobs with `-DisableOnDestination`, explicitly runs `Set-DbaAgentJob -Disabled`, and verifies via `Get-DbaAgentJob` that **0** jobs remain enabled until `-EnableCopiedJobs` is passed post-cutover.
+- **Instance config safety & TLS defaults:** Excludes `MaxServerMemory` (`max server memory (MB)`) from `Copy-DbaSpConfigure` so source RAM limits never throttle or starve the new host, preserves `dbatools` 2.x strict TLS by default, and escapes both ASCII and Unicode single quotes in generated PowerShell strings.
+- **Opt-in compatibility upgrades:** `05_finalize_verify.ps1` runs `DBCC CHECKDB WITH DATA_PURITY`, `sp_updatestats`, and orphan-user checks while keeping source compatibility level (`150`) until Query Store baselines are verified.
+
+## Verification & Benchmarks
+
+- **27 / 27 `pytest` passing** across `test_deps.py`, `test_planner.py`, `test_generators.py`, and `test_output_safety.py`.
+- **0 PowerShell AST errors:** All 6 generated scripts (`01_security_logins.ps1` through `05_finalize_verify.ps1`) are parsed through the real PowerShell AST parser in CI, verifying syntax, strict mode, `-WhatIf` support, quote-injection immunity, zero hardcoded credentials, and disabled-job enforcement.
+
+Model your own SQL Server wave cutover downtime interactively in [Interactive Labs](/labs#cutover-estimator).
+
+## Quickstart
+
+```bash
+pip install -r requirements.txt
+
+# 1. Generate draft wave plan & dependency Mermaid graph from synthetic fixture
+python -m src.cli plan \
+  --inventory fixtures/sql-src-01/inventory.json \
+  --target sql-dst-01.corp.example \
+  --backup-share "\\nas-backup-01.corp.example\sql_migrations\sql-src-01" \
+  --output output/waves.draft.yml
+
+python -m src.cli graph \
+  --inventory fixtures/sql-src-01/inventory.json \
+  --waves config/waves.example.yml \
+  --output output/dependencies.mmd
+
+# 2. Validate approved waves.yml & generate dbatools PowerShell scripts
+python -m src.cli validate --inventory fixtures/sql-src-01/inventory.json --waves config/waves.example.yml
+python -m src.cli generate --inventory fixtures/sql-src-01/inventory.json --waves config/waves.example.yml --output-dir output/scripts
+
+# 3. Run verification & PowerShell AST safety suite (27 tests)
+pytest -v
+```

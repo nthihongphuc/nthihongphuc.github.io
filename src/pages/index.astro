@@ -1,0 +1,317 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ProjectCard from '../components/ProjectCard.astro';
+import EcosystemSvg from '../components/EcosystemSvg.astro';
+
+const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
+  (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
+);
+
+const totalPytest = projects.reduce((sum, p) => sum + p.data.testCount, 0);
+
+const verifiedStrip = [
+  {
+    metric: '6.82s RTO / 0 RPO',
+    label: 'PostgreSQL 16 pgBackRest PITR',
+    detail: '19/19 rows · 360,956 cents checksum exact',
+  },
+  {
+    metric: '1.47s Failover',
+    label: 'Hot Standby Promotion',
+    detail: 'Timeline 1 -> 2 · PgBouncer 1,666.48 TPS @ 120c',
+  },
+  {
+    metric: '443.8ms CDC',
+    label: 'PG -> Debezium -> ClickHouse',
+    detail: '42/42 dbt build (1.11s) · 0.0000 GMV drift',
+  },
+  {
+    metric: `${totalPytest} pytest + 0 AST`,
+    label: 'Automated Verification Suite',
+    detail: '6 public labs · sqlglot & PowerShell AST guards',
+  },
+];
+
+const labPreviews = [
+  {
+    href: '/labs#ddl-linter',
+    tag: 'PostgreSQL · DataOps',
+    title: 'Zero-Downtime DDL Linter (ZD001–ZD006)',
+    description:
+      'Test live PostgreSQL migrations for missing lock_timeout, blocking indexes, table-rewriting TYPE changes, and unguarded SET NOT NULL.',
+  },
+  {
+    href: '/labs#name-matcher',
+    tag: 'SQL Server -> PostgreSQL',
+    title: 'Canonical-Token Identifier Matcher',
+    description:
+      'Compare naive regex conversion against deterministic canon(name) matching and zero-guess canonical collision detection.',
+  },
+  {
+    href: '/labs#cutover-estimator',
+    tag: 'SQL Server · Migration',
+    title: 'Wave Cutover Downtime & SLA Estimator',
+    description:
+      'Model FULL tail-log vs SIMPLE differential cutover windows with compression, striped I/O scaling, and SLA margin alerts.',
+  },
+];
+---
+
+<BaseLayout
+  title="Nguyễn Thị Hồng Phúc — Database Administrator & Data Platform Engineer"
+  description="Engineering portfolio, verified Docker benchmarks, interactive database engineering labs, and open-source clean-room repositories across PostgreSQL, SQL Server, Oracle 23ai, ClickHouse, and Apache Airflow."
+>
+  <!-- Executive Hero -->
+  <section class="border-b py-14 sm:py-18" style="border-color: var(--border-muted);">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="max-w-3xl">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span class="status-verified">
+            <span class="h-1.5 w-1.5 rounded-full" style="background-color: var(--success-fg);"></span>
+            Clean-Room Open Source Portfolio
+          </span>
+          <span class="font-mono text-xs" style="color: var(--fg-muted);">
+            Ho Chi Minh City, Vietnam
+          </span>
+        </div>
+
+        <h1
+          class="mt-5 text-3xl font-bold tracking-tight sm:text-4xl"
+          style="color: var(--fg-default);"
+        >
+          Nguyễn Thị Hồng Phúc
+        </h1>
+
+        <p
+          class="mt-2 font-mono text-sm font-medium sm:text-base"
+          style="color: var(--accent-fg);"
+        >
+          Database Administrator · DataOps &amp; Data Platform Engineer
+        </p>
+
+        <p class="mt-4 text-base leading-relaxed" style="color: var(--fg-muted);">
+          Building reliable OLTP infrastructure, zero-downtime migration pipelines, real-time CDC
+          platforms, and proactive observability across <strong>PostgreSQL 16</strong>,{' '}
+          <strong>SQL Server 2022</strong>, <strong>Oracle 23ai</strong>, and{' '}
+          <strong>ClickHouse</strong>. Every public repository below is a clean-room engineering lab
+          verified by automated tests and reproducible Docker drills.
+        </p>
+
+        <div class="mt-7 flex flex-wrap items-center gap-3">
+          <a
+            href="/projects"
+            class="inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+            style="background-color: var(--accent-emphasis);"
+          >
+            Explore 6 Case Studies
+          </a>
+          <a
+            href="/labs"
+            class="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-semibold transition-colors hover:border-[var(--accent-fg)]"
+            style="border-color: var(--border-default); background-color: var(--bg-subtle); color: var(--fg-default);"
+          >
+            Launch Interactive Labs
+          </a>
+          <a
+            href="https://github.com/nthihongphuc"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-colors hover:border-[var(--accent-fg)]"
+            style="border-color: var(--border-default); color: var(--fg-muted);"
+          >
+            GitHub ↗
+          </a>
+          <a
+            href="https://www.linkedin.com/in/nthphuc/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-colors hover:border-[var(--accent-fg)]"
+            style="border-color: var(--border-default); color: var(--fg-muted);"
+          >
+            LinkedIn ↗
+          </a>
+          <a
+            href="mailto:nthphuc0503@gmail.com"
+            class="inline-flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-colors hover:border-[var(--accent-fg)]"
+            style="border-color: var(--border-default); color: var(--fg-muted);"
+          >
+            Email
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Verified Benchmarks Strip -->
+  <section class="border-b py-8" style="border-color: var(--border-muted); background-color: var(--bg-subtle);">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-mono text-xs font-semibold uppercase tracking-wider" style="color: var(--fg-muted);">
+          Measured Lab Verification Metrics (Reproducible Docker Drills)
+        </h2>
+        <a href="/benchmarks" class="text-xs font-semibold hover:underline" style="color: var(--accent-fg);">
+          Full Benchmark Methodology &amp; Tables →
+        </a>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {
+          verifiedStrip.map((item) => (
+            <div class="surface-canvas p-4">
+              <p class="font-mono text-lg font-bold tracking-tight" style="color: var(--fg-default);">
+                {item.metric}
+              </p>
+              <p class="mt-1 text-xs font-semibold" style="color: var(--accent-fg);">
+                {item.label}
+              </p>
+              <p class="mt-1 font-mono text-[11px]" style="color: var(--fg-muted);">
+                {item.detail}
+              </p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Featured Engineering Case Studies -->
+  <section class="py-14">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold tracking-tight" style="color: var(--fg-default);">
+            Featured Engineering Case Studies
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+            Six clean-room repositories with synced public GitHub metadata, verified drills, and architectural trade-offs.
+          </p>
+        </div>
+        <a href="/projects" class="text-sm font-semibold hover:underline" style="color: var(--accent-fg);">
+          Filter &amp; Search All →
+        </a>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {projects.map((project) => <ProjectCard project={project} />)}
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Engineering Tools -->
+  <section
+    class="border-y py-14"
+    style="border-color: var(--border-muted); background-color: var(--bg-subtle);"
+  >
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold tracking-tight" style="color: var(--fg-default);">
+            Interactive Database Engineering Labs
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+            Browser-native TypeScript ports of production algorithms from the portfolio—zero backend calls, instant diagnostics.
+          </p>
+        </div>
+        <a href="/labs" class="text-sm font-semibold hover:underline" style="color: var(--accent-fg);">
+          Open Full Workbench →
+        </a>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-3">
+        {
+          labPreviews.map((tool) => (
+            <a
+              href={tool.href}
+              class="surface-canvas group flex flex-col justify-between p-5 transition-colors hover:border-[var(--accent-fg)]"
+            >
+              <div>
+                <span class="font-mono text-[11px] font-semibold uppercase tracking-wide" style="color: var(--accent-fg);">
+                  {tool.tag}
+                </span>
+                <h3 class="mt-2 text-base font-semibold group-hover:underline" style="color: var(--fg-default);">
+                  {tool.title}
+                </h3>
+                <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+                  {tool.description}
+                </p>
+              </div>
+              <span class="mt-4 inline-flex items-center text-xs font-semibold" style="color: var(--accent-fg);">
+                Launch Tool →
+              </span>
+            </a>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Latest Technical Research -->
+  <section class="py-14">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold tracking-tight" style="color: var(--fg-default);">
+            Technical Research &amp; Field Notes
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+            Internals-driven write-ups grounded in official database behavior and live lab verification.
+          </p>
+        </div>
+        <a href="/blog" class="text-sm font-semibold hover:underline" style="color: var(--accent-fg);">
+          All Research Articles →
+        </a>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2">
+        {
+          posts.map((post) => (
+            <article class="surface-card flex flex-col justify-between p-5 transition-colors hover:border-[var(--accent-fg)]">
+              <div>
+                <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]" style="color: var(--fg-subtle);">
+                  <time datetime={post.data.pubDate.toISOString()}>
+                    {post.data.pubDate.toLocaleDateString('en-US', {
+                      year: 'numeric',
+                      month: 'short',
+                      day: 'numeric',
+                      timeZone: 'UTC',
+                    })}
+                  </time>
+                  <span>·</span>
+                  <span>{post.data.readingTime}</span>
+                </div>
+                <h3 class="mt-2 text-base font-semibold tracking-tight" style="color: var(--fg-default);">
+                  <a href={`/blog/${post.id}`} class="hover:underline">
+                    {post.data.title}
+                  </a>
+                </h3>
+                <p class="mt-2 text-sm leading-relaxed" style="color: var(--fg-muted);">
+                  {post.data.description}
+                </p>
+              </div>
+              <div class="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t" style="border-color: var(--border-muted);">
+                <div class="flex flex-wrap gap-1.5">
+                  {post.data.tags.slice(0, 3).map((tag) => <span class="tag-pill">{tag}</span>)}
+                </div>
+                <a
+                  href={`/blog/${post.id}`}
+                  class="text-xs font-semibold hover:underline"
+                  style="color: var(--accent-fg);"
+                >
+                  Read →
+                </a>
+              </div>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Ecosystem Architecture SVG -->
+  <section class="pb-6">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <EcosystemSvg />
+    </div>
+  </section>
+</BaseLayout>

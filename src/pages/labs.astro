@@ -1,0 +1,758 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { DDL_PRESETS } from '../lib/dba-tools/ddlLinter';
+import { NAME_MATCHER_PRESETS } from '../lib/dba-tools/nameMatcher';
+import { CUTOVER_PRESETS } from '../lib/dba-tools/cutoverEstimator';
+
+const defaultDdl = DDL_PRESETS[0];
+const defaultName = NAME_MATCHER_PRESETS[0];
+const defaultCutover = CUTOVER_PRESETS[1];
+---
+
+<BaseLayout
+  title="Interactive Database Engineering Labs"
+  description="Three browser-native TypeScript DBA engineering tools: PostgreSQL Zero-Downtime DDL Linter (ZD001-ZD006), SQL Server to PostgreSQL Canonical-Token Matcher, and SQL Server Wave Cutover Downtime Estimator."
+>
+  <section class="border-b py-12" style="border-color: var(--border-muted);">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <p class="font-mono text-xs font-semibold uppercase tracking-wider" style="color: var(--accent-fg);">
+        Browser-Native TypeScript Workbench
+      </p>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight" style="color: var(--fg-default);">
+        Interactive Database Engineering Labs
+      </h1>
+      <p class="mt-3 max-w-3xl text-sm leading-relaxed sm:text-base" style="color: var(--fg-muted);">
+        Direct TypeScript implementations of real engineering engines from this portfolio. All
+        parsing, matching, and cutover modeling runs 100% locally in your browser with unit-tested
+        logic.
+      </p>
+
+      <nav aria-label="Jump to interactive tool" class="mt-6 flex flex-wrap gap-2">
+        <a
+          href="#ddl-linter"
+          class="rounded-md border px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors hover:border-[var(--accent-fg)]"
+          style="border-color: var(--border-default); background-color: var(--bg-subtle); color: var(--fg-default);"
+        >
+          01 · PostgreSQL DDL Linter (ZD001–ZD006)
+        </a>
+        <a
+          href="#name-matcher"
+          class="rounded-md border px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors hover:border-[var(--accent-fg)]"
+          style="border-color: var(--border-default); background-color: var(--bg-subtle); color: var(--fg-default);"
+        >
+          02 · Canonical-Token Name Matcher
+        </a>
+        <a
+          href="#cutover-estimator"
+          class="rounded-md border px-3.5 py-1.5 font-mono text-xs font-semibold transition-colors hover:border-[var(--accent-fg)]"
+          style="border-color: var(--border-default); background-color: var(--bg-subtle); color: var(--fg-default);"
+        >
+          03 · SQL Server Cutover Estimator
+        </a>
+      </nav>
+    </div>
+  </section>
+
+  <div class="mx-auto max-w-6xl space-y-16 px-4 py-12 sm:px-6">
+    <!-- TOOL 1: PostgreSQL Zero-Downtime DDL Linter -->
+    <section id="ddl-linter" class="scroll-mt-20 space-y-5">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b pb-4" style="border-color: var(--border-muted);">
+        <div>
+          <span class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
+            Tool 01 · PostgreSQL 16 Locking Guardrail
+          </span>
+          <h2 class="mt-1 text-2xl font-bold tracking-tight" style="color: var(--fg-default);">
+            Zero-Downtime DDL Linter (<code class="font-mono text-xl">ZD001–ZD006</code>)
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+            Detects missing <code>SET lock_timeout</code>, blocking indexes, full table rewrites,
+            unguarded constraints, unapproved drops, and scanning <code>SET NOT NULL</code> statements.
+          </p>
+        </div>
+        <a
+          href="/projects/dataops-cdc-platform-blueprint"
+          class="text-xs font-semibold hover:underline"
+          style="color: var(--accent-fg);"
+        >
+          Source Architecture: dataops-cdc-platform-blueprint →
+        </a>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-mono text-xs font-medium" style="color: var(--fg-muted);">Presets:</span>
+        {
+          DDL_PRESETS.map((preset) => (
+            <button
+              type="button"
+              data-ddl-preset={preset.id}
+              class="cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-[var(--accent-fg)]"
+              style="border-color: var(--border-default); background-color: var(--bg-subtle); color: var(--fg-default);"
+            >
+              {preset.label}
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="grid gap-5 lg:grid-cols-2">
+        <div class="surface-card flex flex-col p-4">
+          <div class="mb-2 flex items-center justify-between">
+            <label for="ddl-input" class="font-mono text-xs font-semibold" style="color: var(--fg-muted);">
+              PostgreSQL Migration SQL
+            </label>
+            <span id="ddl-stmt-meta" class="font-mono text-[11px]" style="color: var(--fg-subtle);">
+              Live analysis
+            </span>
+          </div>
+          <textarea
+            id="ddl-input"
+            rows={15}
+            spellcheck="false"
+            class="w-full flex-1 rounded-md border p-3 font-mono text-xs leading-relaxed"
+            style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);"
+          >{defaultDdl.sql}</textarea>
+        </div>
+
+        <div class="surface-card flex flex-col p-4">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span class="font-mono text-xs font-semibold" style="color: var(--fg-muted);">
+              Lock &amp; Safety Diagnostics
+            </span>
+            <div id="ddl-status-badge" class="font-mono text-xs font-semibold"></div>
+          </div>
+          <div id="ddl-findings" class="space-y-3 overflow-y-auto max-h-[380px]"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOOL 2: SQL Server -> PostgreSQL Canonical-Token Name Matcher -->
+    <section id="name-matcher" class="scroll-mt-20 space-y-5">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b pb-4" style="border-color: var(--border-muted);">
+        <div>
+          <span class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
+            Tool 02 · Heterogeneous Migration Parity (Layer 1)
+          </span>
+          <h2 class="mt-1 text-2xl font-bold tracking-tight" style="color: var(--fg-default);">
+            SQL Server → PostgreSQL Canonical-Token Name Matcher
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+            Applies explicit overrides first, normalizes remaining identifiers via{' '}
+            <code>canon(name) = lower(strip_non_alnum(name))</code>, and halts on collisions without guessing.
+          </p>
+        </div>
+        <a
+          href="/projects/mssql-to-pg-parity-kit"
+          class="text-xs font-semibold hover:underline"
+          style="color: var(--accent-fg);"
+        >
+          Source Architecture: mssql-to-pg-parity-kit →
+        </a>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-mono text-xs font-medium" style="color: var(--fg-muted);">Presets:</span>
+        {
+          NAME_MATCHER_PRESETS.map((preset) => (
+            <button
+              type="button"
+              data-name-preset={preset.id}
+              class="cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-[var(--accent-fg)]"
+              style="border-color: var(--border-default); background-color: var(--bg-subtle); color: var(--fg-default);"
+            >
+              {preset.label}
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-3">
+        <div class="surface-card p-4">
+          <label for="nm-source" class="block font-mono text-xs font-semibold" style="color: var(--fg-muted);">
+            SQL Server Identifiers (one per line)
+          </label>
+          <textarea
+            id="nm-source"
+            rows={7}
+            spellcheck="false"
+            class="mt-2 w-full rounded-md border p-2.5 font-mono text-xs"
+            style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);"
+          >{defaultName.sourceText}</textarea>
+        </div>
+
+        <div class="surface-card p-4">
+          <label for="nm-target" class="block font-mono text-xs font-semibold" style="color: var(--fg-muted);">
+            PostgreSQL Identifiers (one per line)
+          </label>
+          <textarea
+            id="nm-target"
+            rows={7}
+            spellcheck="false"
+            class="mt-2 w-full rounded-md border p-2.5 font-mono text-xs"
+            style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);"
+          >{defaultName.targetText}</textarea>
+        </div>
+
+        <div class="surface-card p-4">
+          <label for="nm-overrides" class="block font-mono text-xs font-semibold" style="color: var(--fg-muted);">
+            Explicit Overrides (Source -&gt; target)
+          </label>
+          <textarea
+            id="nm-overrides"
+            rows={7}
+            spellcheck="false"
+            placeholder="LegacyCol -> new_col"
+            class="mt-2 w-full rounded-md border p-2.5 font-mono text-xs"
+            style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);"
+          >{defaultName.overridesText}</textarea>
+        </div>
+      </div>
+
+      <div class="surface-card p-5 space-y-4">
+        <div id="nm-summary" class="grid gap-3 sm:grid-cols-4"></div>
+        <div id="nm-alerts" class="space-y-2"></div>
+        <div id="nm-table-wrap" class="overflow-x-auto"></div>
+      </div>
+    </section>
+
+    <!-- TOOL 3: SQL Server Wave Cutover Downtime Estimator -->
+    <section id="cutover-estimator" class="scroll-mt-20 space-y-5">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b pb-4" style="border-color: var(--border-muted);">
+        <div>
+          <span class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
+            Tool 03 · SQL Server Phased Cutover Modeling
+          </span>
+          <h2 class="mt-1 text-2xl font-bold tracking-tight" style="color: var(--fg-default);">
+            Wave Cutover Downtime &amp; SLA Estimator
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+            Models online pre-seeding vs offline cutover window for <code>FULL</code> tail-log and{' '}
+            <code>SIMPLE</code> differential migrations with sub-linear striped stream scaling.
+          </p>
+        </div>
+        <a
+          href="/projects/mssql-wave-migration-kit"
+          class="text-xs font-semibold hover:underline"
+          style="color: var(--accent-fg);"
+        >
+          Source Architecture: mssql-wave-migration-kit →
+        </a>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-mono text-xs font-medium" style="color: var(--fg-muted);">Presets:</span>
+        {
+          CUTOVER_PRESETS.map((preset) => (
+            <button
+              type="button"
+              data-cutover-preset={preset.id}
+              class="cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:border-[var(--accent-fg)]"
+              style="border-color: var(--border-default); background-color: var(--bg-subtle); color: var(--fg-default);"
+            >
+              {preset.label}
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="grid gap-5 lg:grid-cols-12">
+        <!-- Controls -->
+        <div class="surface-card space-y-4 p-5 lg:col-span-5">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label for="ce-strategy" class="block font-mono text-xs font-semibold" style="color: var(--fg-muted);">
+                Migration Strategy
+              </label>
+              <select
+                id="ce-strategy"
+                class="mt-1 w-full rounded-md border px-2.5 py-1.5 text-xs"
+                style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);"
+              >
+                <option value="log_shipping" selected={defaultCutover.input.strategy === 'log_shipping'}>
+                  Log Shipping (Pre-Seed Online)
+                </option>
+                <option value="single_window" selected={defaultCutover.input.strategy === 'single_window'}>
+                  Single Window (Full Offline)
+                </option>
+              </select>
+            </div>
+            <div>
+              <label for="ce-recovery" class="block font-mono text-xs font-semibold" style="color: var(--fg-muted);">
+                Recovery Model
+              </label>
+              <select
+                id="ce-recovery"
+                class="mt-1 w-full rounded-md border px-2.5 py-1.5 text-xs"
+                style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);"
+              >
+                <option value="FULL" selected={defaultCutover.input.recoveryModel === 'FULL'}>FULL</option>
+                <option value="SIMPLE" selected={defaultCutover.input.recoveryModel === 'SIMPLE'}>SIMPLE</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label for="ce-size" class="flex justify-between font-mono text-xs" style="color: var(--fg-muted);">
+                <span>DB Size (GB)</span>
+                <strong id="ce-size-val" style="color: var(--fg-default);">{defaultCutover.input.databaseSizeGb}</strong>
+              </label>
+              <input id="ce-size" type="number" min="1" max="50000" step="0.1" value={defaultCutover.input.databaseSizeGb} class="mt-1 w-full rounded-md border px-2.5 py-1.5 font-mono text-xs" style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);" />
+            </div>
+
+            <div>
+              <label for="ce-compression" class="flex justify-between font-mono text-xs" style="color: var(--fg-muted);">
+                <span>Compression Savings (%)</span>
+                <strong id="ce-compression-val" style="color: var(--fg-default);">{defaultCutover.input.compressionRatioPct}%</strong>
+              </label>
+              <input id="ce-compression" type="range" min="0" max="85" step="1" value={defaultCutover.input.compressionRatioPct} class="mt-2 w-full accent-[var(--accent-fg)]" />
+            </div>
+
+            <div>
+              <label for="ce-bkp-mb" class="flex justify-between font-mono text-xs" style="color: var(--fg-muted);">
+                <span>Backup / Stream (MB/s)</span>
+                <strong id="ce-bkp-mb-val" style="color: var(--fg-default);">{defaultCutover.input.backupThroughputMbPerSec}</strong>
+              </label>
+              <input id="ce-bkp-mb" type="number" min="10" max="5000" step="10" value={defaultCutover.input.backupThroughputMbPerSec} class="mt-1 w-full rounded-md border px-2.5 py-1.5 font-mono text-xs" style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);" />
+            </div>
+
+            <div>
+              <label for="ce-rst-mb" class="flex justify-between font-mono text-xs" style="color: var(--fg-muted);">
+                <span>Restore / Stream (MB/s)</span>
+                <strong id="ce-rst-mb-val" style="color: var(--fg-default);">{defaultCutover.input.restoreThroughputMbPerSec}</strong>
+              </label>
+              <input id="ce-rst-mb" type="number" min="10" max="5000" step="10" value={defaultCutover.input.restoreThroughputMbPerSec} class="mt-1 w-full rounded-md border px-2.5 py-1.5 font-mono text-xs" style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);" />
+            </div>
+
+            <div>
+              <label for="ce-streams" class="flex justify-between font-mono text-xs" style="color: var(--fg-muted);">
+                <span>Parallel Streams (1–16)</span>
+                <strong id="ce-streams-val" style="color: var(--fg-default);">{defaultCutover.input.parallelStreams}</strong>
+              </label>
+              <input id="ce-streams" type="range" min="1" max="16" step="1" value={defaultCutover.input.parallelStreams} class="mt-2 w-full accent-[var(--accent-fg)]" />
+            </div>
+
+            <div>
+              <label for="ce-delta" class="flex justify-between font-mono text-xs" style="color: var(--fg-muted);">
+                <span>Tail-Log / Final Diff (%)</span>
+                <strong id="ce-delta-val" style="color: var(--fg-default);">{defaultCutover.input.tailLogOrDiffPct}%</strong>
+              </label>
+              <input id="ce-delta" type="number" min="0.1" max="50" step="0.1" value={defaultCutover.input.tailLogOrDiffPct} class="mt-1 w-full rounded-md border px-2.5 py-1.5 font-mono text-xs" style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);" />
+            </div>
+
+            <div>
+              <label for="ce-verify" class="flex justify-between font-mono text-xs" style="color: var(--fg-muted);">
+                <span>Smoke Test &amp; Flip (min)</span>
+                <strong id="ce-verify-val" style="color: var(--fg-default);">{defaultCutover.input.verificationAndAppFlipMin}</strong>
+              </label>
+              <input id="ce-verify" type="number" min="1" max="180" step="1" value={defaultCutover.input.verificationAndAppFlipMin} class="mt-1 w-full rounded-md border px-2.5 py-1.5 font-mono text-xs" style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);" />
+            </div>
+
+            <div>
+              <label for="ce-sla" class="flex justify-between font-mono text-xs" style="color: var(--fg-muted);">
+                <span>Maintenance SLA (min)</span>
+                <strong id="ce-sla-val" style="color: var(--fg-default);">{defaultCutover.input.maintenanceWindowMin}</strong>
+              </label>
+              <input id="ce-sla" type="number" min="5" max="720" step="5" value={defaultCutover.input.maintenanceWindowMin} class="mt-1 w-full rounded-md border px-2.5 py-1.5 font-mono text-xs" style="border-color: var(--border-default); background-color: var(--bg-canvas); color: var(--fg-default);" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Output -->
+        <div class="surface-card space-y-4 p-5 lg:col-span-7">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="font-mono text-xs font-semibold uppercase" style="color: var(--fg-subtle);">
+                Estimated Cutover Breakdown
+              </p>
+              <p id="ce-method" class="mt-0.5 text-xs font-medium" style="color: var(--fg-muted);"></p>
+            </div>
+            <div id="ce-sla-badge" class="font-mono text-xs font-bold"></div>
+          </div>
+
+          <div id="ce-kpis" class="grid gap-3 sm:grid-cols-3"></div>
+          <div id="ce-phases" class="space-y-3 pt-1"></div>
+          <div id="ce-warnings" class="space-y-2"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<script>
+  import { DDL_PRESETS, lintPostgresDdl } from '../lib/dba-tools/ddlLinter';
+  import {
+    NAME_MATCHER_PRESETS,
+    matchIdentifiers,
+    parseIdentifierList,
+    parseOverridesText,
+  } from '../lib/dba-tools/nameMatcher';
+  import {
+    CUTOVER_PRESETS,
+    estimateWaveCutover,
+    type CutoverInput,
+    type MigrationStrategy,
+    type RecoveryModel,
+  } from '../lib/dba-tools/cutoverEstimator';
+
+  function esc(text: string): string {
+    return text
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
+
+  // ---- TOOL 1: PostgreSQL DDL Linter ----
+  const ddlInput = document.getElementById('ddl-input') as HTMLTextAreaElement | null;
+  const ddlStmtMeta = document.getElementById('ddl-stmt-meta');
+  const ddlBadge = document.getElementById('ddl-status-badge');
+  const ddlFindings = document.getElementById('ddl-findings');
+
+  function renderDdl() {
+    if (!ddlInput || !ddlFindings || !ddlBadge || !ddlStmtMeta) return;
+    const report = lintPostgresDdl(ddlInput.value);
+
+    ddlStmtMeta.textContent = `${report.statementsChecked} statement(s) · lock_timeout ${
+      report.hasActiveLockTimeout ? 'ACTIVE' : 'NOT SET'
+    }`;
+
+    if (report.passed) {
+      ddlBadge.innerHTML = `<span class="status-verified">PASS · 0 violations</span>`;
+      ddlFindings.innerHTML = `
+        <div class="rounded-md border p-4 text-sm" style="border-color: color-mix(in srgb, var(--success-fg) 35%, transparent); background-color: var(--success-subtle); color: var(--fg-default);">
+          <p class="font-semibold" style="color: var(--success-fg);">Zero-Downtime Check Passed</p>
+          <p class="mt-1 text-xs" style="color: var(--fg-muted);">
+            All ${report.statementsChecked} statement(s) passed ZD001–ZD006 checks with bounded lock acquisition.
+          </p>
+        </div>`;
+      return;
+    }
+
+    ddlBadge.innerHTML = `<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold" style="border-color: color-mix(in srgb, var(--danger-fg) 40%, transparent); background-color: var(--danger-subtle); color: var(--danger-fg);">FAIL · ${report.findings.length} finding(s)</span>`;
+
+    ddlFindings.innerHTML = report.findings
+      .map(
+        (f) => `
+        <div class="rounded-md border p-3.5 text-xs space-y-2" style="border-color: var(--border-default); background-color: var(--bg-canvas);">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="rounded px-1.5 py-0.5 font-mono font-bold" style="background-color: var(--danger-subtle); color: var(--danger-fg);">${esc(f.ruleId)}</span>
+              <span class="font-mono" style="color: var(--fg-subtle);">Line ${f.lineNumber}</span>
+            </div>
+            <span class="rounded border px-2 py-0.5 font-mono text-[11px]" style="border-color: var(--border-default); color: var(--warn-fg); background-color: var(--warn-subtle);">${esc(f.lockLevel)}</span>
+          </div>
+          <p class="font-medium leading-relaxed" style="color: var(--fg-default);">${esc(f.message)}</p>
+          <pre class="overflow-x-auto rounded border px-2.5 py-1.5 font-mono text-[11px]" style="border-color: var(--border-muted); background-color: var(--bg-subtle); color: var(--fg-muted);">${esc(f.statementExcerpt)}</pre>
+          <p class="leading-relaxed" style="color: var(--fg-muted);"><strong style="color: var(--success-fg);">Fix:</strong> ${esc(f.remediation)}</p>
+        </div>`
+      )
+      .join('');
+  }
+
+  ddlInput?.addEventListener('input', renderDdl);
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-ddl-preset]')) {
+    btn.addEventListener('click', () => {
+      const preset = DDL_PRESETS.find((p) => p.id === btn.dataset.ddlPreset);
+      if (preset && ddlInput) {
+        ddlInput.value = preset.sql;
+        renderDdl();
+      }
+    });
+  }
+  renderDdl();
+
+  // ---- TOOL 2: Canonical-Token Name Matcher ----
+  const nmSource = document.getElementById('nm-source') as HTMLTextAreaElement | null;
+  const nmTarget = document.getElementById('nm-target') as HTMLTextAreaElement | null;
+  const nmOverrides = document.getElementById('nm-overrides') as HTMLTextAreaElement | null;
+  const nmSummary = document.getElementById('nm-summary');
+  const nmAlerts = document.getElementById('nm-alerts');
+  const nmTableWrap = document.getElementById('nm-table-wrap');
+
+  function renderNameMatcher() {
+    if (!nmSource || !nmTarget || !nmOverrides || !nmSummary || !nmAlerts || !nmTableWrap) return;
+
+    const srcList = parseIdentifierList(nmSource.value);
+    const tgtList = parseIdentifierList(nmTarget.value);
+    const overrides = parseOverridesText(nmOverrides.value);
+    const report = matchIdentifiers(srcList, tgtList, overrides);
+
+    const statusColor =
+      report.status === 'PASS'
+        ? 'var(--success-fg)'
+        : report.status === 'COLLISION'
+          ? 'var(--danger-fg)'
+          : 'var(--warn-fg)';
+
+    nmSummary.innerHTML = `
+      <div class="surface-canvas p-3">
+        <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">Layer 1 Status</p>
+        <p class="mt-1 font-mono text-base font-bold" style="color: ${statusColor};">${esc(report.status)}</p>
+      </div>
+      <div class="surface-canvas p-3">
+        <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">Matched Pairs</p>
+        <p class="mt-1 font-mono text-base font-bold" style="color: var(--fg-default);">${report.matched.length}</p>
+      </div>
+      <div class="surface-canvas p-3">
+        <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">Regex False Negatives Avoided</p>
+        <p class="mt-1 font-mono text-base font-bold" style="color: var(--accent-fg);">${report.naiveFalseNegativesAvoided}</p>
+      </div>
+      <div class="surface-canvas p-3">
+        <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">Collisions / Unmatched</p>
+        <p class="mt-1 font-mono text-base font-bold" style="color: var(--fg-default);">${report.collisions.length} / ${report.unmatchedSource.length + report.unmatchedTarget.length}</p>
+      </div>
+    `;
+
+    const alertsHtml: string[] = [];
+    for (const c of report.collisions) {
+      alertsHtml.push(`
+        <div class="rounded-md border p-3 text-xs" style="border-color: color-mix(in srgb, var(--danger-fg) 40%, transparent); background-color: var(--danger-subtle);">
+          <p class="font-mono font-bold" style="color: var(--danger-fg);">CRITICAL CANONICAL COLLISION — token "${esc(c.canonicalToken)}"</p>
+          <p class="mt-1" style="color: var(--fg-default);">
+            Engine refuses to guess: Source [<code>${esc(c.sourceNames.join(', ') || 'none')}</code>] vs Target [<code>${esc(c.targetNames.join(', ') || 'none')}</code>]. Disambiguate in Overrides.
+          </p>
+        </div>`);
+    }
+    for (const inv of report.invalidOverrides) {
+      alertsHtml.push(`
+        <div class="rounded-md border p-3 text-xs" style="border-color: color-mix(in srgb, var(--danger-fg) 40%, transparent); background-color: var(--danger-subtle);">
+          <p class="font-mono font-bold" style="color: var(--danger-fg);">INVALID OVERRIDE: ${esc(inv.source)} -&gt; ${esc(inv.target)}</p>
+          <p class="mt-1" style="color: var(--fg-default);">${esc(inv.reason)}</p>
+        </div>`);
+    }
+    if (report.unmatchedSource.length > 0 || report.unmatchedTarget.length > 0) {
+      alertsHtml.push(`
+        <div class="rounded-md border p-3 text-xs" style="border-color: color-mix(in srgb, var(--warn-fg) 40%, transparent); background-color: var(--warn-subtle);">
+          <p class="font-mono font-bold" style="color: var(--warn-fg);">UNMATCHED IDENTIFIERS (DRIFT)</p>
+          <p class="mt-1" style="color: var(--fg-default);">
+            Unmatched SQL Server: <code>${esc(report.unmatchedSource.join(', ') || 'none')}</code> · Unmatched PostgreSQL: <code>${esc(report.unmatchedTarget.join(', ') || 'none')}</code>
+          </p>
+        </div>`);
+    }
+    nmAlerts.innerHTML = alertsHtml.join('');
+
+    if (report.matched.length === 0) {
+      nmTableWrap.innerHTML = `<p class="text-xs" style="color: var(--fg-muted);">No matched pairs yet.</p>`;
+      return;
+    }
+
+    const rows = report.matched
+      .map(
+        (m) => `
+        <tr class="border-t" style="border-color: var(--border-muted);">
+          <td class="py-2 pr-4 font-mono text-xs font-medium" style="color: var(--fg-default);">${esc(m.source)}</td>
+          <td class="py-2 pr-4 font-mono text-xs font-medium" style="color: var(--fg-default);">${esc(m.target)}</td>
+          <td class="py-2 pr-4 font-mono text-xs" style="color: var(--accent-fg);">${esc(m.canonicalToken)}</td>
+          <td class="py-2 pr-4 font-mono text-xs" style="color: var(--fg-muted);">${esc(m.naiveRegexOutput)} ${
+            m.naiveWouldFail
+              ? '<span style="color: var(--danger-fg);">(naive FAIL)</span>'
+              : '<span style="color: var(--success-fg);">(ok)</span>'
+          }</td>
+          <td class="py-2 font-mono text-[11px]"><span class="tag-pill">${esc(m.method)}</span></td>
+        </tr>`
+      )
+      .join('');
+
+    nmTableWrap.innerHTML = `
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">
+            <th class="pb-2 pr-4">SQL Server</th>
+            <th class="pb-2 pr-4">PostgreSQL</th>
+            <th class="pb-2 pr-4">canon(name)</th>
+            <th class="pb-2 pr-4">Naive Regex Comparison</th>
+            <th class="pb-2">Method</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  nmSource?.addEventListener('input', renderNameMatcher);
+  nmTarget?.addEventListener('input', renderNameMatcher);
+  nmOverrides?.addEventListener('input', renderNameMatcher);
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-name-preset]')) {
+    btn.addEventListener('click', () => {
+      const preset = NAME_MATCHER_PRESETS.find((p) => p.id === btn.dataset.namePreset);
+      if (preset && nmSource && nmTarget && nmOverrides) {
+        nmSource.value = preset.sourceText;
+        nmTarget.value = preset.targetText;
+        nmOverrides.value = preset.overridesText;
+        renderNameMatcher();
+      }
+    });
+  }
+  renderNameMatcher();
+
+  // ---- TOOL 3: SQL Server Wave Cutover Estimator ----
+  const ceStrategy = document.getElementById('ce-strategy') as HTMLSelectElement | null;
+  const ceRecovery = document.getElementById('ce-recovery') as HTMLSelectElement | null;
+  const ceSize = document.getElementById('ce-size') as HTMLInputElement | null;
+  const ceCompression = document.getElementById('ce-compression') as HTMLInputElement | null;
+  const ceBkpMb = document.getElementById('ce-bkp-mb') as HTMLInputElement | null;
+  const ceRstMb = document.getElementById('ce-rst-mb') as HTMLInputElement | null;
+  const ceStreams = document.getElementById('ce-streams') as HTMLInputElement | null;
+  const ceDelta = document.getElementById('ce-delta') as HTMLInputElement | null;
+  const ceVerify = document.getElementById('ce-verify') as HTMLInputElement | null;
+  const ceSla = document.getElementById('ce-sla') as HTMLInputElement | null;
+
+  const ceMethod = document.getElementById('ce-method');
+  const ceSlaBadge = document.getElementById('ce-sla-badge');
+  const ceKpis = document.getElementById('ce-kpis');
+  const cePhases = document.getElementById('ce-phases');
+  const ceWarnings = document.getElementById('ce-warnings');
+
+  function setLabel(id: string, value: string) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  }
+
+  function renderCutover() {
+    if (
+      !ceStrategy ||
+      !ceRecovery ||
+      !ceSize ||
+      !ceCompression ||
+      !ceBkpMb ||
+      !ceRstMb ||
+      !ceStreams ||
+      !ceDelta ||
+      !ceVerify ||
+      !ceSla ||
+      !ceMethod ||
+      !ceSlaBadge ||
+      !ceKpis ||
+      !cePhases ||
+      !ceWarnings
+    ) {
+      return;
+    }
+
+    const input: CutoverInput = {
+      strategy: ceStrategy.value as MigrationStrategy,
+      recoveryModel: ceRecovery.value as RecoveryModel,
+      databaseSizeGb: Number(ceSize.value) || 10,
+      compressionRatioPct: Number(ceCompression.value) || 0,
+      backupThroughputMbPerSec: Number(ceBkpMb.value) || 100,
+      restoreThroughputMbPerSec: Number(ceRstMb.value) || 100,
+      parallelStreams: Number(ceStreams.value) || 1,
+      tailLogOrDiffPct: Number(ceDelta.value) || 1,
+      verificationAndAppFlipMin: Number(ceVerify.value) || 5,
+      maintenanceWindowMin: Number(ceSla.value) || 30,
+    };
+
+    setLabel('ce-size-val', `${input.databaseSizeGb}`);
+    setLabel('ce-compression-val', `${input.compressionRatioPct}%`);
+    setLabel('ce-bkp-mb-val', `${input.backupThroughputMbPerSec}`);
+    setLabel('ce-rst-mb-val', `${input.restoreThroughputMbPerSec}`);
+    setLabel('ce-streams-val', `${input.parallelStreams}`);
+    setLabel('ce-delta-val', `${input.tailLogOrDiffPct}%`);
+    setLabel('ce-verify-val', `${input.verificationAndAppFlipMin}`);
+    setLabel('ce-sla-val', `${input.maintenanceWindowMin}`);
+
+    const est = estimateWaveCutover(input);
+    ceMethod.textContent = est.effectiveCutoverMethod;
+
+    if (est.slaStatus === 'PASS') {
+      ceSlaBadge.innerHTML = `<span class="status-verified">SLA PASS · +${est.slaMarginMin} min margin</span>`;
+    } else if (est.slaStatus === 'TIGHT') {
+      ceSlaBadge.innerHTML = `<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold" style="border-color: color-mix(in srgb, var(--warn-fg) 40%, transparent); background-color: var(--warn-subtle); color: var(--warn-fg);">SLA TIGHT · +${est.slaMarginMin} min margin</span>`;
+    } else {
+      ceSlaBadge.innerHTML = `<span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold" style="border-color: color-mix(in srgb, var(--danger-fg) 40%, transparent); background-color: var(--danger-subtle); color: var(--danger-fg);">EXCEEDS SLA · ${est.slaMarginMin} min</span>`;
+    }
+
+    ceKpis.innerHTML = `
+      <div class="surface-canvas p-3">
+        <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">Offline Downtime</p>
+        <p class="mt-1 font-mono text-lg font-bold" style="color: var(--fg-default);">${est.totalDowntimeMin} min</p>
+        <p class="font-mono text-[11px]" style="color: var(--fg-muted);">${est.slaUtilizationPct}% of ${input.maintenanceWindowMin}m window</p>
+      </div>
+      <div class="surface-canvas p-3">
+        <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">Online Pre-Seed</p>
+        <p class="mt-1 font-mono text-lg font-bold" style="color: var(--accent-fg);">${est.onlineSeedDurationMin} min</p>
+        <p class="font-mono text-[11px]" style="color: var(--fg-muted);">${est.compressedFullSizeGb} GB compressed</p>
+      </div>
+      <div class="surface-canvas p-3">
+        <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">Effective I/O</p>
+        <p class="mt-1 font-mono text-lg font-bold" style="color: var(--fg-default);">${est.effectiveStreamFactor}x</p>
+        <p class="font-mono text-[11px]" style="color: var(--fg-muted);">${est.effectiveBackupMbPerSec} / ${est.effectiveRestoreMbPerSec} MB/s</p>
+      </div>
+    `;
+
+    cePhases.innerHTML = est.phases
+      .map(
+        (phase) => `
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <span class="font-medium" style="color: var(--fg-default);">${esc(phase.label)}</span>
+            <span class="font-mono font-semibold" style="color: var(--fg-default);">${phase.durationMin} min (${phase.pctOfDowntime}%)</span>
+          </div>
+          <div class="h-2 w-full overflow-hidden rounded-full" style="background-color: var(--bg-inset);">
+            <div class="h-full rounded-full" style="width: ${Math.min(100, Math.max(3, phase.pctOfDowntime))}%; background-color: var(--accent-fg);"></div>
+          </div>
+        </div>`
+      )
+      .join('');
+
+    ceWarnings.innerHTML =
+      est.warnings.length === 0
+        ? `<p class="rounded-md border px-3 py-2 text-xs" style="border-color: color-mix(in srgb, var(--success-fg) 35%, transparent); background-color: var(--success-subtle); color: var(--success-fg);">No cutover guardrail warnings — wave fits comfortably inside maintenance SLA.</p>`
+        : est.warnings
+            .map(
+              (w) => `
+            <div class="rounded-md border px-3 py-2 text-xs" style="border-color: color-mix(in srgb, var(--warn-fg) 40%, transparent); background-color: var(--warn-subtle); color: var(--fg-default);">
+              <strong style="color: var(--warn-fg);">DBA Guardrail:</strong> ${esc(w)}
+            </div>`
+            )
+            .join('');
+  }
+
+  for (const el of [
+    ceStrategy,
+    ceRecovery,
+    ceSize,
+    ceCompression,
+    ceBkpMb,
+    ceRstMb,
+    ceStreams,
+    ceDelta,
+    ceVerify,
+    ceSla,
+  ]) {
+    el?.addEventListener('input', renderCutover);
+    el?.addEventListener('change', renderCutover);
+  }
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-cutover-preset]')) {
+    btn.addEventListener('click', () => {
+      const preset = CUTOVER_PRESETS.find((p) => p.id === btn.dataset.cutoverPreset);
+      if (
+        preset &&
+        ceStrategy &&
+        ceRecovery &&
+        ceSize &&
+        ceCompression &&
+        ceBkpMb &&
+        ceRstMb &&
+        ceStreams &&
+        ceDelta &&
+        ceVerify &&
+        ceSla
+      ) {
+        ceStrategy.value = preset.input.strategy;
+        ceRecovery.value = preset.input.recoveryModel;
+        ceSize.value = String(preset.input.databaseSizeGb);
+        ceCompression.value = String(preset.input.compressionRatioPct);
+        ceBkpMb.value = String(preset.input.backupThroughputMbPerSec);
+        ceRstMb.value = String(preset.input.restoreThroughputMbPerSec);
+        ceStreams.value = String(preset.input.parallelStreams);
+        ceDelta.value = String(preset.input.tailLogOrDiffPct);
+        ceVerify.value = String(preset.input.verificationAndAppFlipMin);
+        ceSla.value = String(preset.input.maintenanceWindowMin);
+        renderCutover();
+      }
+    });
+  }
+  renderCutover();
+</script>

@@ -1,0 +1,93 @@
+---
+title: "PostgreSQL 16 HA, pgBackRest PITR & Timeline / pg_rewind Internals"
+description: "Deep dive into PostgreSQL 16 streaming replication timelines, microsecond WAL-based Point-in-Time Recovery (6.82s RTO / 0 RPO), standby promotion (1.47s RTO), and why pg_rewind requires wal_log_hints or data checksums."
+pubDate: 2026-03-14
+readingTime: "8 min read"
+tags:
+  - "PostgreSQL"
+  - "High Availability"
+  - "PITR"
+  - "SRE"
+relatedRepo: "pg-ha-pitr-observability-lab"
+---
+
+Backups do not protect an OLTP system—**tested restores and verified failover timelines do**. While building and live-drilling [`pg-ha-pitr-observability-lab`](/projects/pg-ha-pitr-observability-lab) on PostgreSQL 16, several subtle WAL and timeline behaviors stood out as the difference between a 7-second recovery and a prolonged production outage.
+
+## 1. Why Continuous WAL Archiving + Physical Slots Work Together
+
+Physical streaming replication and PITR solve two distinct failure domains:
+
+- **Physical Streaming Replication (`standby_slot`):** Protects against host or storage failure by shipping WAL records continuously to a hot standby. A physical replication slot guarantees the primary retains WAL segments until the standby confirms receipt—though you must monitor `pg_replication_slots` lag (and set `max_slot_wal_keep_size` in production) so an offline standby never fills `pg_wal`.
+- **pgBackRest Continuous WAL Archiving (`archive_mode = on`):** Protects against **logical disasters**—an accidental `DROP TABLE`, faulty bulk `UPDATE` without a `WHERE` clause, or application-level data corruption. Because streaming replication faithfully replays destructive SQL onto the standby within milliseconds, HA alone offers **zero protection** against human error.
+
+```sql
+-- Verify streaming replication state & replay lag on pg-primary
+SELECT
+  application_name,
+  state,
+  sync_state,
+  sent_lsn,
+  replay_lsn,
+  pg_wal_lsn_diff(sent_lsn, replay_lsn) AS replay_lag_bytes
+FROM pg_stat_replication;
+```
+
+## 2. Anatomy of a Microsecond-Exact PITR Drill (6.82s RTO / 0 RPO)
+
+In `pg-ha-pitr-observability-lab`, the automated disaster drill (`scripts/drill_pitr_pgbackrest.sh`) deliberately avoids restoring only to the last backup boundary. Instead, it proves **WAL-only transaction replay**:
+
+1. Take a Full backup (`186.8 MB` compressed to `14.4 MB` in `7.10s`) and an Incremental backup (`72.3 KB` delta -> `1.5 KB` in `1.60s`).
+2. Insert a post-incremental canary row (`PITR-CANARY-4-WAL-REPLAY`) that exists **only in WAL**, never in the Full or Incremental base backup.
+3. Capture the exact UTC commit timestamp `T_BEFORE_DROP`.
+4. Execute `DROP TABLE retail_demo.critical_ledger;`, insert a post-drop corruption marker, and force WAL archival via `SELECT pg_switch_wal();`.
+5. Restore into an **isolated recovery directory** on port `5439`:
+
+```bash
+pgbackrest --stanza=main \
+  --pg1-path=/var/lib/postgresql/pitr_recovery \
+  --type=time \
+  --target="$T_BEFORE_DROP" \
+  --target-action=promote \
+  restore
+```
+
+### Measured Outcome
+
+- **Restore phase:** `186.8 MB` (`1,298` files) unpacked in `4.16s`.
+- **Total RTO (restore + WAL replay + promotion + SQL readiness):** **`6.82 seconds`**.
+- **Measured RPO:** **`0 transactions lost`**—`19 / 19` rows recovered including the post-incremental WAL-only canary, exact financial checksum `SUM(delta_cents) = 360,956`, and `0` post-drop corruption rows.
+
+> **Operational takeaway:** Always run PITR drills into an isolated data directory with a `trap EXIT` cleanup handler, and validate business checksums (`SUM`, row counts, canary IDs)—not merely that `pg_isready` returns exit code 0.
+
+## 3. Failover Timelines (`1 -> 2`) and `pg_rewind` Internals
+
+When `pg-primary` goes down and `pg-standby` is promoted via `pg_ctl promote`, PostgreSQL increments the **Timeline ID** (`1 -> 2`) and writes a timeline history file (`00000002.history`) recording the exact LSN where Timeline 2 diverged from Timeline 1.
+
+In our live controlled failover drill (`scripts/drill_failover.sh`):
+
+- `pg_ctl promote` completed in **`1.47 seconds`** RTO.
+- `pg_is_in_recovery()` flipped `t -> f`, timeline incremented strictly `1 -> 2`, and `app_user` immediately verified pre-failover + post-failover writes (`2 / 2` rows).
+- Within one 15-second Prometheus scrape cycle, `pg_up{node="pg-primary"}` dropped to `0`, `pg_custom_standby_is_in_recovery{node="pg-standby"}` flipped `1 -> 0`, and `PostgreSQLDown` fired to Alertmanager.
+
+### Rejoining the Old Primary Safely with `pg_rewind`
+
+Once Timeline 2 exists, the former primary cannot simply attach as a standby if it committed even a single WAL record after the divergence LSN (or shut down uncleanly). You have two options:
+
+1. **Full `pg_basebackup`:** Simple for small databases, prohibitive for multi-terabyte instances.
+2. **`pg_rewind`:** Copies **only** the data blocks modified on the old primary after the divergence point, turning a multi-hour rebuild into seconds.
+
+However, `pg_rewind` only works if PostgreSQL logged full page images for hint-bit updates—meaning you **must** have either:
+
+- Cluster initialized with `--data-checksums`, **or**
+- `wal_log_hints = on` in `postgresql.conf`.
+
+Without one of those enabled ahead of time, `pg_rewind` refuses to run when you need it most during an incident.
+
+## 4. Connection Pooling & Exporter Guardrails Under Failure
+
+Two supporting reliability details matter equally in production:
+
+1. **PgBouncer Transaction Pooling (`DEFAULT_POOL_SIZE=20`, `MAX_CLIENT_CONN=200`):** In our `pgbench` benchmark (`scale=10`), direct PostgreSQL handles `2,028.86 TPS` at 64 clients, but crashes at 120 clients (`> max_connections=100`). PgBouncer absorbs **120 concurrent clients at `1,666.48 TPS` with 0 failed transactions** while capping backend processes at 20.
+2. **Exporter cardinality hygiene:** Custom `postgres_exporter` queries against `pg_stat_statements` must aggregate (`GROUP BY queryid`) so multiple `(userid, dbid)` entries for the same `queryid` never emit duplicate Prometheus label sets and trigger HTTP 500 scrape failures right when you need telemetry.
+
+Explore the full reproducible Docker Compose lab and SOP runbook in [`pg-ha-pitr-observability-lab`](/projects/pg-ha-pitr-observability-lab).

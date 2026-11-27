@@ -1,0 +1,167 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const deliveredTracks = [
+  {
+    repo: 'pg-ha-pitr-observability-lab',
+    slug: '/projects/pg-ha-pitr-observability-lab',
+    status: 'Delivered · Verified Live',
+    completed: [
+      'PostgreSQL 16 streaming replication + physical slot + strict scram-sha-256 auth',
+      'PgBouncer 1.23 transaction pooling benchmarked to 1,666.48 TPS @ 120 clients',
+      'pgBackRest Full + Incremental + isolated PITR drill (6.82s RTO / 0 RPO)',
+      'Controlled standby promotion (1.47s RTO, TL 1->2) + Prometheus/Alertmanager/Grafana (10/10 panels)',
+    ],
+    nextUp: 'Automated pg_rewind old-primary rejoin drill & Patroni/etcd consensus topology branch',
+  },
+  {
+    repo: 'dataops-cdc-platform-blueprint',
+    slug: '/projects/dataops-cdc-platform-blueprint',
+    status: 'Delivered · Verified Live',
+    completed: [
+      'sqlglot AST Zero-Downtime PostgreSQL DDL Linter (ZD001–ZD006) + Liquibase 4.29',
+      'Debezium 2.7 -> Redpanda 24.2 -> ClickHouse 24.8 real-time CDC with LSN ordering',
+      'Containerized dbt-clickhouse (42/42 build in 1.11s, 4/4 freshness in 0.27s)',
+      'Live YAML Data Contracts achieving $4,100.95 == $4,100.95 (0.0000 GMV drift)',
+    ],
+    nextUp: 'Schema evolution contract testing (column add/deprecate) & ClickHouse TTL tiering demo',
+  },
+  {
+    repo: 'mssql-to-pg-parity-kit',
+    slug: '/projects/mssql-to-pg-parity-kit',
+    status: 'Delivered · Verified Live',
+    completed: [
+      'Immutable JSON snapshot model + 5-layer offline parity engine (63 pytest)',
+      'Canonical-token matching with zero-guess collision safety & explicit override validation',
+      '13 sqlglot AST-verified read-only SQL Server & PostgreSQL catalog queries',
+      'Transactional PostgreSQL 16 migration_audit DDL & summary views',
+    ],
+    nextUp: 'Partitioned-table chunked row-hash checksum sampler for 100M+ row OLTP tables',
+  },
+  {
+    repo: 'mssql-wave-migration-kit',
+    slug: '/projects/mssql-wave-migration-kit',
+    status: 'Delivered · CI Verified',
+    completed: [
+      'Read-only DMV discovery + cross-DB Tarjan SCC & weakly connected component graph',
+      'Strict boolean DBA approval gate & split-wave mitigation checks in waves.yml',
+      'AST-verified dbatools 2.x generator (0 PowerShell AST errors, 27 pytest)',
+      'FULL tail-log & SIMPLE differential cutover routing + disabled-job enforcement',
+    ],
+    nextUp: 'Always On Availability Group (AG) distributed cutover template & Query Store regression diff',
+  },
+  {
+    repo: 'db-ops-automation-airflow',
+    slug: '/projects/db-ops-automation-airflow',
+    status: 'Delivered · Verified Live',
+    completed: [
+      'Decoupled Python core (35 pytest) + 4 thin dry-run-first Airflow DAGs',
+      'SQL Server blocking/memory-grant diagnostics & WAIT_AT_LOW_PRIORITY online index planner',
+      'Live PostgreSQL 16 verified health, dead-tuple VACUUM, and invalid-index advisor',
+      'SHA-256 fingerprint TTL alert deduplication with immediate severity escalation',
+    ],
+    nextUp: 'OpenTelemetry metric export alongside Slack/Telegram incident webhooks',
+  },
+  {
+    repo: 'oracle-dba-security-tuning-lab',
+    slug: '/projects/oracle-dba-security-tuning-lab',
+    status: 'Delivered · CI Verified',
+    completed: [
+      'Multitenant FREEPDB1 RBAC, DBMS_ASSERT privilege delegation & static VPD cursor sharing',
+      'Separate SELECT/UPDATE FGA + rolling UTC Unified Audit DBMS_AUDIT_MGMT purge',
+      'Deadlock-free multi-room booking package (FOR UPDATE WAIT 5) + DBMS_XPLAN benchmarks',
+      'RMAN Level 0/1 compressed backup scripts, DR runbook & 40-test static hygiene suite',
+    ],
+    nextUp: 'Automated Oracle 23ai live container smoke runner in self-hosted / nightly workflow',
+  },
+];
+---
+
+<BaseLayout
+  title="Ecosystem Engineering Roadmap"
+  description="Transparent engineering delivery status and upcoming milestones across all six clean-room database & DataOps open-source repositories."
+>
+  <section class="border-b py-12" style="border-color: var(--border-muted);">
+    <div class="mx-auto max-w-5xl px-4 sm:px-6">
+      <p class="font-mono text-xs font-semibold uppercase tracking-wider" style="color: var(--accent-fg);">
+        Delivery Status &amp; Next Milestones
+      </p>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight" style="color: var(--fg-default);">
+        Ecosystem Engineering Roadmap
+      </h1>
+      <p class="mt-3 max-w-3xl text-sm leading-relaxed sm:text-base" style="color: var(--fg-muted);">
+        All six flagship repositories and the public portfolio portal are live, tested, and
+        protected by automated CI and pre-push leak guards. Below is the transparent delivery log
+        and planned next iterations.
+      </p>
+    </div>
+  </section>
+
+  <section class="py-12">
+    <div class="mx-auto max-w-5xl space-y-4 px-4 sm:px-6">
+      {
+        deliveredTracks.map((track) => (
+          <div class="surface-card p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <a
+                href={track.slug}
+                class="font-mono text-sm font-bold hover:underline"
+                style="color: var(--accent-fg);"
+              >
+                {track.repo}
+              </a>
+              <span class="status-verified">
+                <span class="h-1.5 w-1.5 rounded-full" style="background-color: var(--success-fg);"></span>
+                {track.status}
+              </span>
+            </div>
+
+            <ul class="mt-3.5 space-y-1.5 text-sm" style="color: var(--fg-default);">
+              {track.completed.map((item) => (
+                <li class="flex items-start gap-2">
+                  <span class="font-mono text-xs font-bold" style="color: var(--success-fg);">[✓]</span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div
+              class="mt-4 rounded-md border px-3.5 py-2.5 text-xs"
+              style="border-color: var(--border-muted); background-color: var(--bg-canvas); color: var(--fg-muted);"
+            >
+              <strong class="font-mono" style="color: var(--accent-fg);">NEXT ITERATION:</strong>{' '}
+              {track.nextUp}
+            </div>
+          </div>
+        ))
+      }
+
+      <!-- Portal & Security Hygiene Track -->
+      <div class="surface-card p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-mono text-sm font-bold" style="color: var(--fg-default);">
+            nthihongphuc.github.io &amp; Profile Governance
+          </span>
+          <span class="status-verified">
+            <span class="h-1.5 w-1.5 rounded-full" style="background-color: var(--success-fg);"></span>
+            Automated Pages CI
+          </span>
+        </div>
+        <ul class="mt-3.5 space-y-1.5 text-sm" style="color: var(--fg-default);">
+          <li class="flex items-start gap-2">
+            <span class="font-mono text-xs font-bold" style="color: var(--success-fg);">[✓]</span>
+            <span>Astro 5 static build + Tailwind CSS v4 + MDX Content Collections + weekly GitHub API metadata sync</span>
+          </li>
+          <li class="flex items-start gap-2">
+            <span class="font-mono text-xs font-bold" style="color: var(--success-fg);">[✓]</span>
+            <span>Three unit-tested browser-native TypeScript DBA tools (DDL Linter, Name Matcher, Cutover Estimator)</span>
+          </li>
+          <li class="flex items-start gap-2">
+            <span class="font-mono text-xs font-bold" style="color: var(--success-fg);">[✓]</span>
+            <span>Post-build HTML link/SEO/allowlist verifier + zero-finding strict Pre-Push Leak Guard</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

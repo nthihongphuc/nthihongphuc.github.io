@@ -1,0 +1,122 @@
+---
+title: "PostgreSQL 16 HA, PgBouncer Pooling, pgBackRest PITR & SRE Observability"
+repoName: "pg-ha-pitr-observability-lab"
+tagline: "Production-patterned PostgreSQL 16 streaming replication, connection pooling, verified PITR disaster recovery, and full Prometheus/Grafana observability."
+summary: "Self-contained 8-service DBRE lab verifying streaming replication, PgBouncer burst pooling past max_connections, pgBackRest microsecond PITR (6.82s RTO / 0 RPO), and controlled failover (1.47s RTO, Timeline 1->2)."
+order: 1
+featured: true
+status: "Verified Live"
+engines:
+  - "PostgreSQL"
+categories:
+  - "HA & SRE"
+stack:
+  - "PostgreSQL 16"
+  - "PgBouncer 1.23"
+  - "pgBackRest 2.60"
+  - "Prometheus"
+  - "Alertmanager"
+  - "Grafana 11.2"
+testCount: 9
+githubUrl: "https://github.com/nthihongphuc/pg-ha-pitr-observability-lab"
+ciBadgeUrl: "https://github.com/nthihongphuc/pg-ha-pitr-observability-lab/actions/workflows/ci.yml/badge.svg"
+ciWorkflowUrl: "https://github.com/nthihongphuc/pg-ha-pitr-observability-lab/actions/workflows/ci.yml"
+primaryMetric:
+  value: "6.82s PITR RTO · 0 RPO"
+  label: "19/19 rows & 360,956 cents checksum restored; 1.47s failover RTO (TL 1->2)"
+verifiedMetrics:
+  - label: "PITR Disaster Recovery RTO"
+    value: "6.82s"
+    context: "186.8 MB full + incremental restore + WAL replay to UTC target, 0 RPO"
+  - label: "Controlled Failover RTO"
+    value: "1.47s"
+    context: "pg_ctl promote on pg-standby, Timeline 1 -> 2, 2/2 write probes verified"
+  - label: "PgBouncer Burst Throughput"
+    value: "1,666.48 TPS"
+    context: "120 clients (> max_connections=100) multiplexed onto 20 backends, 0 failures"
+  - label: "Live Grafana Dashboard"
+    value: "10 / 10 Panels"
+    context: "Verified returning live PromQL series via /api/ds/query + 7 alert rules"
+quickstart:
+  - "cp .env.example .env"
+  - "docker compose -p pgha up -d --build"
+  - "bash scripts/verify_replication.sh"
+  - "bash scripts/benchmark_pgbouncer.sh"
+  - "bash scripts/drill_pitr_pgbackrest.sh"
+  - "bash scripts/drill_failover.sh"
+---
+
+## Problem Statement
+
+High-availability PostgreSQL topologies frequently look healthy on paper while silently failing under real production failure modes:
+
+1. **Unverified backups:** `archive_command` exits non-zero or backup stanzas drift unnoticed until an accidental `DROP TABLE` requires Point-in-Time Recovery (PITR).
+2. **Connection storms:** Application autoscaling spikes past `max_connections`, triggering `FATAL: sorry, too many clients already` and context-switching collapse.
+3. **Blind failovers:** Promotion scripts succeed locally while monitoring exporters break on multi-user `pg_stat_statements` cardinality or peer authentication loops.
+
+`pg-ha-pitr-observability-lab` solves these failure modes with an isolated, reproducible 8-container Docker Compose stack where every drill—streaming replication, PgBouncer burst pooling, pgBackRest PITR, and standby promotion—is automated and verified live.
+
+## Architecture
+
+```text
+App / pgbench Clients
+   │  (:16432, scram-sha-256)
+   ▼
+PgBouncer 1.23 (transaction pool: 200 clients -> 20 backends)
+   │  (:5432)
+   ▼
+pg-primary (PostgreSQL 16 + pgBackRest) ──► WAL Stream (standby_slot) ──► pg-standby (Hot Standby)
+   │                                                                           │
+   │ archive-push (Full + Incr + WAL)                                          │ pg_monitor + queries.yaml
+   ▼                                                                           ▼
+pgbackrest_repo Volume ──► Isolated PITR Recovery (:5439)             postgres-exporter-standby
+   ▲                                                                           │
+   │ pg_monitor + queries.yaml                                                 ▼
+postgres-exporter-primary ──────────────────────────────────────────► Prometheus (:19090, 7 alerts)
+                                                                          │             │
+                                                                          ▼             ▼
+                                                                    Alertmanager    Grafana 11.2
+                                                                   (routing/inhibit) (10/10 panels)
+```
+
+- **Least-privilege authentication:** Strict `scram-sha-256` across `pg_hba.conf` (zero `trust` rules) with separated roles: `replicator`, `monitor_user` (`pg_monitor` only), and `app_user` scoped strictly to `retail_demo`.
+- **Isolated recovery verification:** The PITR drill restores into a dedicated port-5439 recovery instance with a `trap cleanup_recovery EXIT` handler so test drills never overwrite the active primary data directory.
+
+## Technical Trade-offs & Hardening Lessons
+
+Real defects surfaced and fixed during live verification:
+
+- **Duplicate-label Prometheus HTTP 500 scrapes:** In multi-user workloads, querying `pg_stat_statements` without aggregating `GROUP BY queryid` yields duplicate `(queryid)` label sets across `userid`/`dbid`, causing `postgres_exporter` to return HTTP 500. Aggregating by `queryid` eliminated scrape failures permanently.
+- **PgBouncer read-only observability:** Rather than granting `ADMIN_USERS` to monitoring checks, `STATS_USERS` was configured so `SHOW POOLS` operates strictly read-only.
+- **Standby bootstrap idempotency:** Automated `pg_basebackup` on `pg-standby` waits for `pg-primary` health and binds cleanly to physical replication slot `standby_slot`, ensuring WAL required by the standby is never recycled prematurely.
+- **Cross-platform Git Bash safety:** Drill scripts set `MSYS_NO_PATHCONV=1` for container path arguments and register cleanup traps so recovery artifacts are removed even on unexpected aborts.
+
+## Verification & Benchmarks
+
+All metrics below were measured live on PostgreSQL `16.14`, pgBackRest `2.60.1`, PgBouncer `1.23.1`, Prometheus `v2.54.1`, Alertmanager `v0.27.0`, and Grafana `11.2.0`:
+
+| Drill / Workload | Configuration | Measured Result | Integrity / Status |
+| :--- | :--- | :--- | :--- |
+| **Direct `pgbench`** | 64 clients, `scale=10`, 10s (`-M simple`) | **2,028.86 TPS** (31.545 ms avg) | 64 backends, 0 failed txns |
+| **PgBouncer Pooled** | 64 clients -> `DEFAULT_POOL_SIZE=20` | **1,645.33 TPS** (38.898 ms avg) | -68.8% backends, 0 failed txns |
+| **PgBouncer Over-Subscription** | **120 clients** (`> max_connections=100`) | **1,666.48 TPS** (72.008 ms avg) | Capped at 20 backends, **0 failed txns** |
+| **pgBackRest PITR Drill** | Full (`186.8 MB -> 14.4 MB`) + Incr + WAL-only canary + `DROP TABLE` | **6.82s RTO** / **0 RPO** | **19/19 rows**, `360,956` cents checksum exact match |
+| **Standby Promotion Failover** | Stop `pg-primary`, `pg_ctl promote` on `pg-standby` | **1.47s RTO** | Timeline **`1 -> 2`**, `PostgreSQLDown` fired to Alertmanager |
+| **Config & Dashboard Validation** | `promtool`, `amtool`, Grafana `/api/ds/query`, `pytest` | **7/7 alerts**, **10/10 panels** | 8/8 healthy services, 9/9 `pytest` PASS |
+
+## Quickstart
+
+```bash
+cp .env.example .env
+docker compose -p pgha up -d --build
+docker compose -p pgha ps
+
+# Execute all 4 live DBRE drills
+bash scripts/verify_replication.sh
+bash scripts/benchmark_pgbouncer.sh
+bash scripts/drill_pitr_pgbackrest.sh
+bash scripts/drill_failover.sh
+
+# Clean isolated teardown
+docker compose -p pgha down -v
+```

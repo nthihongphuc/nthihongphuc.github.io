@@ -1,0 +1,28 @@
+{
+  "name": "nthihongphuc-github-io",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Engineering portfolio, open-source showcase, interactive DBA labs, and technical knowledge hub for Nguyen Thi Hong Phuc.",
+  "scripts": {
+    "dev": "astro dev",
+    "sync:github": "node scripts/sync-github.mjs",
+    "check": "astro check",
+    "test": "vitest run",
+    "build": "astro build",
+    "verify:dist": "node scripts/verify-dist.mjs",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "^4.2.5",
+    "@astrojs/sitemap": "^3.3.1",
+    "@tailwindcss/vite": "^4.1.4",
+    "astro": "^5.7.10",
+    "tailwindcss": "^4.1.4"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.2"
+  }
+}

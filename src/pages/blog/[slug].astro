@@ -1,0 +1,163 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+export async function getStaticPaths() {
+  const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
+    (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
+  );
+
+  return posts.map((post, index) => ({
+    params: { slug: post.id },
+    props: {
+      post,
+      prevPost: index < posts.length - 1 ? posts[index + 1] : null,
+      nextPost: index > 0 ? posts[index - 1] : null,
+    },
+  }));
+}
+
+const { post, prevPost, nextPost } = Astro.props;
+const { data } = post;
+const { Content } = await render(post);
+
+const articleSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: data.title,
+  description: data.description,
+  datePublished: data.pubDate.toISOString(),
+  dateModified: (data.updatedDate ?? data.pubDate).toISOString(),
+  author: {
+    '@type': 'Person',
+    name: 'Nguyễn Thị Hồng Phúc',
+    url: 'https://nthihongphuc.github.io',
+  },
+  keywords: data.tags.join(', '),
+};
+---
+
+<BaseLayout
+  title={data.title}
+  description={data.description}
+  canonicalPath={`/blog/${post.id}`}
+  ogType="article"
+  jsonLd={articleSchema}
+>
+  <article>
+    <header class="border-b py-10" style="border-color: var(--border-muted); background-color: var(--bg-subtle);">
+      <div class="mx-auto max-w-3xl px-4 sm:px-6">
+        <nav aria-label="Breadcrumb" class="mb-4 flex items-center gap-2 font-mono text-xs" style="color: var(--fg-muted);">
+          <a href="/blog" class="hover:underline" style="color: var(--accent-fg);">Research</a>
+          <span>/</span>
+          <span>Article</span>
+        </nav>
+
+        <div class="flex flex-wrap items-center gap-2 font-mono text-xs" style="color: var(--fg-subtle);">
+          <time datetime={data.pubDate.toISOString()}>
+            {data.pubDate.toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric',
+              timeZone: 'UTC',
+            })}
+          </time>
+          <span>·</span>
+          <span>{data.readingTime}</span>
+        </div>
+
+        <h1 class="mt-3 text-2xl font-bold tracking-tight sm:text-3xl" style="color: var(--fg-default);">
+          {data.title}
+        </h1>
+
+        <p class="mt-3 text-base leading-relaxed" style="color: var(--fg-muted);">
+          {data.description}
+        </p>
+
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          {data.tags.map((tag) => <span class="tag-pill">{tag}</span>)}
+        </div>
+      </div>
+    </header>
+
+    <div class="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+      {
+        data.relatedRepo && (
+          <div class="surface-card mb-8 flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">
+                Companion Open-Source Lab
+              </p>
+              <p class="mt-0.5 font-mono text-sm font-semibold" style="color: var(--fg-default);">
+                {data.relatedRepo}
+              </p>
+            </div>
+            <div class="flex items-center gap-3 text-xs font-semibold">
+              <a
+                href={`/projects/${data.relatedRepo}`}
+                style="color: var(--accent-fg);"
+                class="hover:underline"
+              >
+                Read Case Study →
+              </a>
+              <a
+                href={`https://github.com/nthihongphuc/${data.relatedRepo}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style="color: var(--fg-muted);"
+                class="hover:underline"
+              >
+                GitHub ↗
+              </a>
+            </div>
+          </div>
+        )
+      }
+
+      <div class="prose-tech">
+        <Content />
+      </div>
+
+      <nav
+        aria-label="Article pagination"
+        class="mt-12 grid gap-4 border-t pt-8 sm:grid-cols-2"
+        style="border-color: var(--border-muted);"
+      >
+        <div>
+          {
+            prevPost && (
+              <a
+                href={`/blog/${prevPost.id}`}
+                class="surface-card block p-4 transition-colors hover:border-[var(--accent-fg)]"
+              >
+                <span class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">
+                  ← Older Article
+                </span>
+                <p class="mt-1 text-sm font-semibold" style="color: var(--fg-default);">
+                  {prevPost.data.title}
+                </p>
+              </a>
+            )
+          }
+        </div>
+        <div class="sm:text-right">
+          {
+            nextPost && (
+              <a
+                href={`/blog/${nextPost.id}`}
+                class="surface-card block p-4 transition-colors hover:border-[var(--accent-fg)]"
+              >
+                <span class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">
+                  Newer Article →
+                </span>
+                <p class="mt-1 text-sm font-semibold" style="color: var(--fg-default);">
+                  {nextPost.data.title}
+                </p>
+              </a>
+            )
+          }
+        </div>
+      </nav>
+    </div>
+  </article>
+</BaseLayout>

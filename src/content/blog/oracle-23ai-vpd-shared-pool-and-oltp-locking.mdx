@@ -1,0 +1,87 @@
+---
+title: "Oracle 23ai Security & Concurrency: Static VPD Cursor Sharing, DBMS_ASSERT & Deadlock-Free OLTP"
+description: "Engineering lessons from Oracle 23ai Free: eliminating Shared Pool hard-parse storms in VPD/RLS, hardening dynamic PL/SQL grants with DBMS_ASSERT, preventing ORA-00060 deadlocks, and accurate DBMS_XPLAN benchmarking."
+pubDate: 2026-04-12
+readingTime: "8 min read"
+tags:
+  - "Oracle"
+  - "Security"
+  - "SQL Tuning"
+  - "Concurrency"
+relatedRepo: "oracle-dba-security-tuning-lab"
+---
+
+Oracle Database provides extraordinarily powerful enterprise security and concurrency primitives—but small implementation mistakes turn those same features into Shared Pool CPU storms, SQL injection vectors, or cascading OLTP deadlocks.
+
+While building [`oracle-dba-security-tuning-lab`](/projects/oracle-dba-security-tuning-lab) on Oracle 23ai Free, seven classic anti-patterns were isolated and replaced with verifiable production patterns.
+
+## 1. Eliminating VPD Shared Pool Hard-Parse Storms
+
+A common Virtual Private Database (`DBMS_RLS`) tutorial returns a predicate containing the literal session username:
+
+```sql
+-- ANTI-PATTERN: Generates a unique SQL text & hard parse per user!
+RETURN 'owner_username = ''' || USER || '''';
+```
+
+Under 2,000 concurrent application users, Oracle parses 2,000 distinct SQL texts, fragmenting the Shared Pool and spiking `latch: shared pool` waits.
+
+Worse still, pairing PL/SQL `IF USER = 'ADMIN' THEN RETURN '1=1';` branching with `policy_type => DBMS_RLS.STATIC` creates a **catastrophic security leak**, because Oracle caches the returned predicate string across sessions for `STATIC` policies!
+
+### Production Fix: Pure Invariant `DBMS_RLS.STATIC` + `SYS_CONTEXT`
+
+Push session identity resolution into SQL bind-equivalent `SYS_CONTEXT` expressions populated by a PDB `AFTER LOGON` trigger, keeping the returned predicate string 100% invariant across every user:
+
+```sql
+CREATE OR REPLACE FUNCTION sec_admin.vpd_notes_policy (
+  p_schema IN VARCHAR2,
+  p_table  IN VARCHAR2
+) RETURN VARCHAR2 AS
+BEGIN
+  RETURN q'[
+    owner_username = SYS_CONTEXT('USERENV', 'SESSION_USER')
+    OR SYS_CONTEXT('SEC_CTX', 'IS_SUPERVISOR') = 'Y'
+  ]';
+END;
+/
+```
+
+When `CLERK_ALICE` and `CLERK_BOB` execute the identical query against `sec_admin.guest_concierge_notes`, `V$SQL` shows **one `SQL_ID` and one child cursor (`CHILD_NUMBER = 0`, `ROW_LEVEL_SEC_MISMATCH = N`)**—full row-level isolation with zero Shared Pool fragmentation.
+
+## 2. SQL-Injection-Proof Privilege Delegation with `DBMS_ASSERT`
+
+Delegated DBA helper packages that concatenate parameters directly into `EXECUTE IMMEDIATE 'GRANT ' || p_priv || ' ON ' || p_obj || ' TO ' || p_user` invite privilege escalation (`SELECT ON tbl TO app WITH GRANT OPTION` or chained injection).
+
+Hardening dynamic privilege management requires four layers:
+
+1. **Invoker's Rights (`AUTHID CURRENT_USER`):** Prevents unintended definer-privilege escalation.
+2. **Static Privilege Allow-List:** Accepts only exact normalized strings (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `EXECUTE`).
+3. **Explicit Object Whitelist Table + `DBMS_ASSERT`:** Splits `SCHEMA.OBJECT`, validates with `DBMS_ASSERT.SCHEMA_NAME`, `DBMS_ASSERT.SIMPLE_SQL_NAME`, and `DBMS_ASSERT.ENQUOTE_NAME`, and explicitly rejects `@dblink` syntax and `PUBLIC`.
+4. **Autonomous Audit Trail:** Logs both approved and rejected grant attempts inside a rollback-safe `PRAGMA AUTONOMOUS_TRANSACTION` audit routine.
+
+## 3. Rolling Unified Audit & `DBMS_FGA` Gotchas
+
+Two subtle traps frequently break Oracle Unified Auditing in production:
+
+- **Static audit timestamps stop purging:** Calling `DBMS_AUDIT_MGMT.CLEAN_AUDIT_TRAIL` without advancing `SET_LAST_ARCHIVE_TIMESTAMP` leaves old audit records accumulating indefinitely in `AUDSYS`. Schedule a rolling UTC watermark (`SYS_EXTRACT_UTC(SYSTIMESTAMP) - INTERVAL '30' DAY`) inside an `AUTHID CURRENT_USER` job so `AUDIT_ADMIN` privileges remain active, scoped cleanly to `DBMS_AUDIT_MGMT.CONTAINER_CURRENT`.
+- **Role-based FGA conditions:** Separate `SELECT` and `UPDATE` `DBMS_FGA` policies cleanly and evaluate `SYS_CONTEXT('SYS_SESSION_ROLES', 'APP_AUDITOR_ROLE')` using uppercase role names.
+
+## 4. Deadlock-Free Multi-Room OLTP Locking (`ORA-00060` Prevention)
+
+Consider a hotel booking transaction reserving rooms `[104, 101]` concurrently with another session reserving `[101, 104]`. If each session locks rows in the order supplied by the client, Oracle triggers `ORA-00060: deadlock detected while waiting for resource`.
+
+`pkg_hotel_booking` eliminates circular lock waits and phantom double-bookings through three disciplines:
+
+1. **Canonical Ascending Lock Order:** Sort target `room_id` values ascending before locking so every concurrent transaction acquires row locks in identical order.
+2. **Bounded Lock Wait (`FOR UPDATE WAIT 5`):** Acquire row locks on the parent `rooms` records with `SELECT ... FOR UPDATE OF r.room_id WAIT 5`, catching `ORA-30006` (`resource busy; acquire with WAIT timeout expired`) cleanly instead of hanging indefinitely.
+3. **Atomic Key Retrieval:** Use `INSERT INTO bookings (...) VALUES (...) RETURNING booking_id INTO l_booking_id;`—never an unsafe `ORDER BY booking_id DESC FETCH FIRST 1`.
+
+## 5. Accurate `DBMS_XPLAN` Benchmarking Without Dropping Indexes
+
+Two practical SQL tuning habits save hours during plan regressions:
+
+- **Always set `SET SERVEROUTPUT OFF` before `DBMS_XPLAN.DISPLAY_CURSOR(NULL, NULL, 'ALLSTATS LAST')`:** When `SERVEROUTPUT` is `ON`, SQL*Plus silently executes `DBMS_OUTPUT.GET_LINES` after your benchmark query, hijacking the `NULL` "last executed cursor" handle!
+- **Toggle `ALTER INDEX idx_br_room_dates INVISIBLE / VISIBLE`:** Lets you compare `TABLE ACCESS FULL` against a covering composite `(room_id, check_in_date, check_out_date, booking_id)` `INDEX RANGE SCAN` on 250,000 `booking_rooms` rows reproducibly without rebuilding the index.
+- **Avoid `ORA-30009` in synthetic generators:** Replace single-level `CONNECT BY LEVEL <= 250000` with cross-joined `CONNECT BY LEVEL <= 1000` CTEs to keep PGA memory flat when seeding ~801,000 benchmark rows.
+
+Inspect every runnable SQL script, RMAN backup wrapper, and the 40-test static hygiene suite in [`oracle-dba-security-tuning-lab`](/projects/oracle-dba-security-tuning-lab).

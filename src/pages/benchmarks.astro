@@ -1,0 +1,278 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import BenchmarkBar from '../components/BenchmarkBar.astro';
+
+const testMatrix = [
+  {
+    repo: 'pg-ha-pitr-observability-lab',
+    slug: 'pg-ha-pitr-observability-lab',
+    liveVerified: 'Docker Compose (8/8 healthy)',
+    tests: '9 pytest + promtool + amtool',
+    keyResult: '6.82s PITR RTO / 0 RPO · 1.47s Failover (TL 1->2) · 1,666.48 TPS @ 120c',
+  },
+  {
+    repo: 'dataops-cdc-platform-blueprint',
+    slug: 'dataops-cdc-platform-blueprint',
+    liveVerified: 'Docker Compose (PG16 + Debezium + Redpanda + CH + dbt)',
+    tests: '35 pytest + 42 dbt build + 4 freshness',
+    keyResult: '443.8ms INSERT · 1,027.6ms UPDATE · 558.1ms DELETE · 0.0000 GMV drift',
+  },
+  {
+    repo: 'mssql-to-pg-parity-kit',
+    slug: 'mssql-to-pg-parity-kit',
+    liveVerified: 'Live PostgreSQL 16 migration_audit',
+    tests: '63 pytest + 13 sqlglot AST queries',
+    keyResult: '5-layer parity (Naming, Structure, Exact-Decimal Data, Routines, Security)',
+  },
+  {
+    repo: 'mssql-wave-migration-kit',
+    slug: 'mssql-wave-migration-kit',
+    liveVerified: 'Real PowerShell AST parser',
+    tests: '27 pytest + 6 generated .ps1 scripts',
+    keyResult: 'Tarjan SCC graph · 0 PowerShell AST errors · disabled-job verification',
+  },
+  {
+    repo: 'db-ops-automation-airflow',
+    slug: 'db-ops-automation-airflow',
+    liveVerified: 'Live PostgreSQL 16 catalogs',
+    tests: '35 pytest + DAG AST + sqlglot',
+    keyResult: 'SQL Server blocking/memory/WAIT_AT_LOW_PRIORITY + PG vacuum/invalid-index',
+  },
+  {
+    repo: 'oracle-dba-security-tuning-lab',
+    slug: 'oracle-dba-security-tuning-lab',
+    liveVerified: 'Oracle 23ai Free Compose + static audit',
+    tests: '40 pytest static hygiene',
+    keyResult: 'PDB DBMS_ASSERT · Static VPD cursor sharing · rolling audit purge · RMAN PITR',
+  },
+];
+---
+
+<BaseLayout
+  title="Verified Benchmarks & Reproducible Evidence"
+  description="Measured Docker Compose benchmarks across PostgreSQL 16 HA/PITR, PgBouncer transaction pooling, Debezium-ClickHouse real-time CDC, dbt-clickhouse, and automated test matrices."
+>
+  <section class="border-b py-12" style="border-color: var(--border-muted);">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <p class="font-mono text-xs font-semibold uppercase tracking-wider" style="color: var(--accent-fg);">
+        Empirical Verification Evidence
+      </p>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight" style="color: var(--fg-default);">
+        Verified Benchmarks &amp; Reproducible Drills
+      </h1>
+      <p class="mt-3 max-w-3xl text-sm leading-relaxed sm:text-base" style="color: var(--fg-muted);">
+        Every metric on this page was captured directly from live Docker Compose runs and automated
+        CI verification suites across the six public clean-room repositories. No extrapolated or
+        synthetic benchmark numbers are included.
+      </p>
+    </div>
+  </section>
+
+  <div class="mx-auto max-w-6xl space-y-12 px-4 py-12 sm:px-6">
+    <!-- Benchmark 1: PgBouncer Pooling -->
+    <section class="surface-card p-6 space-y-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <span class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
+            01 · pg-ha-pitr-observability-lab
+          </span>
+          <h2 class="mt-1 text-xl font-bold" style="color: var(--fg-default);">
+            PgBouncer Transaction Pooling Under Connection Burst (<code class="font-mono text-lg">pgbench</code>)
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+            TPC-B read-write workload (<code>scale=10</code>, 1,000,000 rows, <code>duration=10s</code>,{' '}
+            <code>-M simple</code>) on PostgreSQL 16.14 (<code>max_connections=100</code>) vs PgBouncer
+            1.23.1 (<code>DEFAULT_POOL_SIZE=20</code>, <code>MAX_CLIENT_CONN=200</code>).
+          </p>
+        </div>
+        <a
+          href="/projects/pg-ha-pitr-observability-lab"
+          class="text-xs font-semibold hover:underline"
+          style="color: var(--accent-fg);"
+        >
+          View Case Study →
+        </a>
+      </div>
+
+      <div class="space-y-4">
+        <BenchmarkBar
+          label="Direct pg-primary:5432 (64 clients -> 64 backends)"
+          valueLabel="2,028.86 TPS · 31.545 ms avg"
+          detail="0 failed txns · fails at >100 clients with FATAL: sorry, too many clients already"
+          percentage={100}
+          tone="neutral"
+        />
+        <BenchmarkBar
+          label="PgBouncer Transaction Pool (64 clients -> 20 backends, -68.8%)"
+          valueLabel="1,645.33 TPS · 38.898 ms avg"
+          detail="0 failed txns · 20 server slots serving 64 concurrent sessions"
+          percentage={81}
+          tone="accent"
+        />
+        <BenchmarkBar
+          label="PgBouncer Burst Over-Subscription (120 clients > max_connections -> 20 backends)"
+          valueLabel="1,666.48 TPS · 72.008 ms avg"
+          detail="0 failed txns (0.000%) · shields PostgreSQL cleanly above max_connections=100"
+          percentage={82}
+          tone="success"
+        />
+      </div>
+
+      <div class="grid gap-3 border-t pt-4 sm:grid-cols-2" style="border-color: var(--border-muted);">
+        <div class="surface-canvas p-4">
+          <p class="font-mono text-xs font-semibold uppercase" style="color: var(--fg-subtle);">
+            pgBackRest PITR Disaster Drill
+          </p>
+          <p class="mt-1 font-mono text-lg font-bold" style="color: var(--success-fg);">
+            6.82s RTO · 0 RPO
+          </p>
+          <p class="mt-1 text-xs leading-relaxed" style="color: var(--fg-muted);">
+            Restored 186.8 MB (1,298 files) + post-incremental WAL-only canary prior to{' '}
+            <code>DROP TABLE</code>: <strong>19 / 19 rows</strong>, financial checksum{' '}
+            <strong>360,956 cents</strong> exact match, 0 post-drop corruption.
+          </p>
+        </div>
+        <div class="surface-canvas p-4">
+          <p class="font-mono text-xs font-semibold uppercase" style="color: var(--fg-subtle);">
+            Controlled Failover &amp; Observability
+          </p>
+          <p class="mt-1 font-mono text-lg font-bold" style="color: var(--accent-fg);">
+            1.47s Promotion RTO · TL 1 → 2
+          </p>
+          <p class="mt-1 text-xs leading-relaxed" style="color: var(--fg-muted);">
+            <code>pg_ctl promote</code> on <code>pg-standby</code> verified 2/2 read-write probes,
+            Prometheus fired <code>PostgreSQLDown</code> to Alertmanager within 15s, and Grafana
+            returned live data across <strong>10 / 10 panels</strong>.
+          </p>
+        </div>
+      </div>
+
+      <pre
+        class="overflow-x-auto rounded-md border p-3 font-mono text-xs"
+        style="border-color: var(--border-muted); background-color: var(--bg-canvas); color: var(--fg-muted);"
+      ><code># Reproduce locally (isolated Docker project 'pgha')
+docker compose -p pgha up -d --build
+bash scripts/benchmark_pgbouncer.sh
+bash scripts/drill_pitr_pgbackrest.sh
+bash scripts/drill_failover.sh
+docker compose -p pgha down -v</code></pre>
+    </section>
+
+    <!-- Benchmark 2: Real-Time Logical CDC & dbt-clickhouse -->
+    <section class="surface-card p-6 space-y-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <span class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
+            02 · dataops-cdc-platform-blueprint
+          </span>
+          <h2 class="mt-1 text-xl font-bold" style="color: var(--fg-default);">
+            Real-Time Logical CDC End-to-End Latency &amp; dbt-clickhouse Reconciliation
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--fg-muted);">
+            LSN-fenced PostgreSQL 16 commit-to-ClickHouse 24.8 visibility through Debezium 2.7.3 +
+            Redpanda 24.2 (warm run) with ClickHouse <code>kafka_flush_interval_ms=500</code>.
+          </p>
+        </div>
+        <a
+          href="/projects/dataops-cdc-platform-blueprint"
+          class="text-xs font-semibold hover:underline"
+          style="color: var(--accent-fg);"
+        >
+          View Case Study →
+        </a>
+      </div>
+
+      <div class="space-y-4">
+        <BenchmarkBar
+          label="Live CDC INSERT (order_id=9001, $199.95 PENDING)"
+          valueLabel="443.8 ms"
+          detail="LSN-fenced commit -> Debezium pgoutput -> Redpanda -> ClickHouse ReplacingMergeTree"
+          percentage={43}
+          tone="success"
+        />
+        <BenchmarkBar
+          label="Live CDC DELETE (order_id=9002, _op='d', _is_deleted=1)"
+          valueLabel="558.1 ms"
+          detail="Immediately excluded from stg_orders view without waiting for background merge"
+          percentage={54}
+          tone="accent"
+        />
+        <BenchmarkBar
+          label="Live CDC UPDATE (order_id=9001 -> $249.95 PAID)"
+          valueLabel="1,027.6 ms"
+          detail="Same-ms double UPDATE ($80 -> $85 SHIPPED) deterministically resolved via LSN bit-shift"
+          percentage={100}
+          tone="accent"
+        />
+      </div>
+
+      <div class="grid gap-3 border-t pt-4 sm:grid-cols-3" style="border-color: var(--border-muted);">
+        <div class="surface-canvas p-3.5">
+          <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">dbt-clickhouse Build</p>
+          <p class="mt-1 font-mono text-base font-bold" style="color: var(--success-fg);">42 / 42 PASS (1.11s)</p>
+          <p class="mt-0.5 text-xs" style="color: var(--fg-muted);">0 WARN, 0 ERROR across staging, marts &amp; tests</p>
+        </div>
+        <div class="surface-canvas p-3.5">
+          <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">dbt Source Freshness</p>
+          <p class="mt-1 font-mono text-base font-bold" style="color: var(--success-fg);">4 / 4 PASS (0.27s)</p>
+          <p class="mt-0.5 text-xs" style="color: var(--fg-muted);">Monitored via _ingested_at SLA thresholds</p>
+        </div>
+        <div class="surface-canvas p-3.5">
+          <p class="font-mono text-[11px] uppercase" style="color: var(--fg-subtle);">OLTP ↔ OLAP GMV Parity</p>
+          <p class="mt-1 font-mono text-base font-bold" style="color: var(--fg-default);">$4,100.95 == $4,100.95</p>
+          <p class="mt-0.5 text-xs" style="color: var(--fg-muted);">0.0000 drift (Decimal(12,2), 9 active orders)</p>
+        </div>
+      </div>
+
+      <pre
+        class="overflow-x-auto rounded-md border p-3 font-mono text-xs"
+        style="border-color: var(--border-muted); background-color: var(--bg-canvas); color: var(--fg-muted);"
+      ><code># Reproduce locally (isolated Docker project 'dataops_cdc')
+docker compose -p dataops_cdc up -d
+docker compose -p dataops_cdc --profile tools build dbt
+python scripts/verify_e2e_realtime_cdc.py
+docker compose -p dataops_cdc --profile tools down -v --remove-orphans</code></pre>
+    </section>
+
+    <!-- Ecosystem Verification Matrix -->
+    <section class="surface-card p-6 space-y-4">
+      <div>
+        <span class="font-mono text-xs font-semibold uppercase" style="color: var(--accent-fg);">
+          03 · Full Portfolio Verification Matrix
+        </span>
+        <h2 class="mt-1 text-xl font-bold" style="color: var(--fg-default);">
+          Automated Test Suites &amp; Live Verification Summary (209 pytest)
+        </h2>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full border-collapse text-left text-xs">
+          <thead>
+            <tr class="border-b font-mono uppercase" style="border-color: var(--border-default); color: var(--fg-subtle);">
+              <th class="py-2.5 pr-4">Repository</th>
+              <th class="py-2.5 pr-4">Runtime Verification</th>
+              <th class="py-2.5 pr-4">Automated Checks</th>
+              <th class="py-2.5">Verified Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              testMatrix.map((row) => (
+                <tr class="border-b" style="border-color: var(--border-muted);">
+                  <td class="py-3 pr-4 font-mono font-semibold">
+                    <a href={`/projects/${row.slug}`} style="color: var(--accent-fg);" class="hover:underline">
+                      {row.repo}
+                    </a>
+                  </td>
+                  <td class="py-3 pr-4" style="color: var(--fg-muted);">{row.liveVerified}</td>
+                  <td class="py-3 pr-4 font-mono" style="color: var(--fg-default);">{row.tests}</td>
+                  <td class="py-3" style="color: var(--fg-default);">{row.keyResult}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
